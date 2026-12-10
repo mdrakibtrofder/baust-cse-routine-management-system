@@ -143,6 +143,41 @@ const safeNum = (v: any) => {
   return isNaN(n) ? 0 : n;
 };
 
+/** Everything that belongs to one semester: its teachers, rooms, sections
+ *  (and their unavailability rules), routine, assignments, labs and priority
+ *  classes. Loaded whenever the active semester changes. */
+async function loadSemesterData(semesterId: string) {
+  const q = `semester_id=${encodeURIComponent(semesterId)}`;
+  const [teachers, rooms, sections, teacher_unavailability, room_unavailability, class_slots, course_section_teachers, course_lab_sections, priority_classes] =
+    await Promise.all([
+      api.get<Teacher[]>(`/teachers?${q}`),
+      api.get<Room[]>(`/rooms?${q}`),
+      api.get<Section[]>(`/sections?${q}`),
+      api.get<TeacherUnavailability[]>(`/teacher-unavailability?${q}`).catch(() => [] as TeacherUnavailability[]),
+      api.get<RoomUnavailability[]>(`/room-unavailability?${q}`).catch(() => [] as RoomUnavailability[]),
+      api.get<ClassSlot[]>(`/class-slots?${q}`),
+      api.get<CourseSectionTeacher[]>(`/assignments?${q}`),
+      api.get<CourseLabSection[]>(`/lab-sections?${q}`).catch(() => [] as CourseLabSection[]),
+      api.get<PriorityClass[]>(`/priority-classes?${q}`).catch(() => [] as PriorityClass[]),
+    ]);
+  return {
+    teachers, rooms, sections, teacher_unavailability, room_unavailability,
+    class_slots, course_section_teachers, course_lab_sections, priority_classes,
+  };
+}
+
+const EMPTY_SEMESTER_DATA = {
+  teachers: [] as Teacher[],
+  rooms: [] as Room[],
+  sections: [] as Section[],
+  teacher_unavailability: [] as TeacherUnavailability[],
+  room_unavailability: [] as RoomUnavailability[],
+  class_slots: [] as ClassSlot[],
+  course_section_teachers: [] as CourseSectionTeacher[],
+  course_lab_sections: [] as CourseLabSection[],
+  priority_classes: [] as PriorityClass[],
+};
+
 export const useStore = create<StoreState>((set, get) => ({
   teachers: [],
   rooms: [],
@@ -172,58 +207,32 @@ export const useStore = create<StoreState>((set, get) => ({
   init: async () => {
     set({ isLoading: true, error: null });
     try {
-      const [teacherRes, rooms, departments, sections, courses, periods, days, semesters, years, types, unavailTeachers, unavailRooms, appSettings] = await Promise.all([
-        api.get<Teacher[]>('/teachers'),
-        api.get<Room[]>('/rooms'),
+      const [departments, courses, periods, days, semesters, years, types, appSettings] = await Promise.all([
         api.get<Department[]>('/departments'),
-        api.get<Section[]>('/sections'),
         api.get<Course[]>('/courses'),
         api.get<Period[]>('/periods'),
         api.get<Day[]>('/days'),
         api.get<Semester[]>('/semesters'),
         api.get<Year[]>('/years'),
         api.get<SemesterType[]>('/semester-types'),
-        api.get<TeacherUnavailability[]>('/teacher-unavailability').catch(() => []),
-        api.get<RoomUnavailability[]>('/room-unavailability').catch(() => []),
         api.get<AppSettings>('/settings').catch(() => ({ id: "", show_break_column: true })),
       ]);
 
-      const teachers = teacherRes;
-
       const active_semester_entity = semesters.find(s => s.is_active) || semesters[0];
       const active_semester = active_semester_entity ? active_semester_entity.id : "";
-      
-      let class_slots: ClassSlot[] = [];
-      let course_section_teachers: CourseSectionTeacher[] = [];
-      let course_lab_sections: CourseLabSection[] = [];
-      let priority_classes: PriorityClass[] = [];
-      
-      if (active_semester) {
-        [class_slots, course_section_teachers, course_lab_sections, priority_classes] = await Promise.all([
-          api.get<ClassSlot[]>(`/class-slots?semester_id=${active_semester}`),
-          api.get<CourseSectionTeacher[]>(`/assignments?semester_id=${active_semester}`),
-          api.get<CourseLabSection[]>(`/lab-sections?semester_id=${active_semester}`).catch(() => []),
-          api.get<PriorityClass[]>(`/priority-classes?semester_id=${active_semester}`).catch(() => []),
-        ]);
-      }
+
+      // Teachers, rooms and sections are per semester — load the active one's.
+      const semesterData = active_semester ? await loadSemesterData(active_semester) : EMPTY_SEMESTER_DATA;
 
       set({
-        teachers,
-        rooms,
+        ...semesterData,
         departments,
-        sections,
         courses,
         periods,
         days,
         semesters,
         years,
         semester_types: types,
-        class_slots,
-        course_section_teachers,
-        course_lab_sections,
-        teacher_unavailability: unavailTeachers,
-        room_unavailability: unavailRooms,
-        priority_classes,
         app_settings: appSettings,
         active_semester_id: active_semester,
         isLoading: false
@@ -358,17 +367,9 @@ export const useStore = create<StoreState>((set, get) => ({
   setActiveSemester: async (id) => {
     set({ active_semester_id: id, isLoading: true });
     try {
-      const [class_slots, course_section_teachers, course_lab_sections, priority_classes] = await Promise.all([
-        api.get<ClassSlot[]>(`/class-slots?semester_id=${id}`),
-        api.get<CourseSectionTeacher[]>(`/assignments?semester_id=${id}`),
-        api.get<CourseLabSection[]>(`/lab-sections?semester_id=${id}`).catch(() => []),
-        api.get<PriorityClass[]>(`/priority-classes?semester_id=${id}`).catch(() => []),
-      ]);
+      const semesterData = await loadSemesterData(id);
       set((s) => ({
-        class_slots,
-        course_section_teachers,
-        course_lab_sections,
-        priority_classes,
+        ...semesterData,
         semesters: s.semesters.map(sem => ({ ...sem, is_active: sem.id === id })),
         isLoading: false
       }));
@@ -381,6 +382,7 @@ export const useStore = create<StoreState>((set, get) => ({
     try {
       const payload = {
         ...t,
+        semester_id: get().active_semester_id || undefined,
         assigned_credit_hours: safeNum(t.assigned_credit_hours)
       };
       const res = await api.post<Teacher>('/teachers', payload);
@@ -429,7 +431,8 @@ export const useStore = create<StoreState>((set, get) => ({
   },
   replaceTeachers: async (teachers: Teacher[]) => {
     try {
-      await api.post('/teachers', teachers);
+      const semester_id = get().active_semester_id || undefined;
+      await api.post('/teachers', teachers.map((t) => ({ ...t, semester_id })));
       await get().init();
     } catch (err: any) { set({ error: err.message }); }
   },
@@ -452,6 +455,7 @@ export const useStore = create<StoreState>((set, get) => ({
         capacity: r.capacity !== undefined ? safeNum(r.capacity) : undefined,
         departmental_type: r.departmental_type,
         department_id: r.department_id,
+        semester_id: get().active_semester_id || undefined,
       };
 
       // Remove undefined fields
@@ -498,7 +502,8 @@ export const useStore = create<StoreState>((set, get) => ({
   },
   replaceRooms: async (rooms: Room[]) => {
     try {
-      await api.post('/rooms', rooms);
+      const semester_id = get().active_semester_id || undefined;
+      await api.post('/rooms', rooms.map((r) => ({ ...r, semester_id })));
       await get().init();
     } catch (err: any) { set({ error: err.message }); }
   },
@@ -546,7 +551,7 @@ export const useStore = create<StoreState>((set, get) => ({
 
   addSection: async (sec) => {
     try {
-      const res = await api.post<Section>('/sections', sec);
+      const res = await api.post<Section>('/sections', { ...sec, semester_id: get().active_semester_id || undefined });
       set((s) => ({ sections: [...s.sections, res] }));
     } catch (err: any) {
       set({ error: err.message });
@@ -589,7 +594,8 @@ export const useStore = create<StoreState>((set, get) => ({
   },
   replaceSections: async (sections: Section[]) => {
     try {
-      await api.post('/sections', sections);
+      const semester_id = get().active_semester_id || undefined;
+      await api.post('/sections', sections.map((x) => ({ ...x, semester_id })));
       await get().init();
     } catch (err: any) { set({ error: err.message }); }
   },

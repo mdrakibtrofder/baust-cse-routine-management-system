@@ -11,12 +11,16 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Pencil, Trash2, Plus, CalendarDays } from "lucide-react";
+import { Pencil, Trash2, Plus, CalendarDays, Eye } from "lucide-react";
 import { toast } from "sonner";
 import type { Section, DepartmentalType, Department } from "@/lib/types";
 import { useConfirm } from "@/components/ConfirmDialog";
-import { sectionDependencies } from "@/lib/conflicts";
-import { BlockedDeleteDialog } from "@/components/BlockedDeleteDialog";
+import {
+  SectionReferencesDialog,
+  fetchSectionReferences,
+  referenceCount,
+  type SectionReferences,
+} from "./SectionReferencesDialog";
 import { RoutineDialog } from "@/components/RoutineDialog";
 import { LinkButton } from "@/components/LinkButton";
 import { cn, tagColorClasses } from "@/lib/utils";
@@ -31,7 +35,8 @@ export function SectionsPage() {
   const [editing, setEditing] = useState<Section | null>(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState<any>(empty);
-  const [blocked, setBlocked] = useState<{ section: Section; deps: ReturnType<typeof sectionDependencies> } | null>(null);
+  /** Section whose references are shown; `blocked` = opened by a refused delete. */
+  const [refsFor, setRefsFor] = useState<{ section: Section; blocked: boolean; refs: SectionReferences | null } | null>(null);
   const [routineFor, setRoutineFor] = useState<Section | null>(null);
 
   const homeDept = useMemo(
@@ -97,8 +102,18 @@ export function SectionsPage() {
   };
 
   const tryDelete = async (s: Section) => {
-    const deps = sectionDependencies(data, s.id);
-    if (deps.length > 0) { setBlocked({ section: s, deps }); return; }
+    // Check every semester, not only the one being viewed — the server refuses
+    // the delete while any semester still uses the section.
+    let refs: SectionReferences | null = null;
+    try {
+      refs = await fetchSectionReferences(s.id);
+    } catch {
+      refs = null; // fall through; the server still guards the delete
+    }
+    if (refs && referenceCount(refs) > 0) {
+      setRefsFor({ section: s, blocked: true, refs });
+      return;
+    }
     const ok = await confirmDialog({
       title: `Delete Section ${s.name}?`,
       description: `Level ${s.level}, Term ${s.term}, ${s.total_students} students. No dependencies. This cannot be undone.`,
@@ -109,7 +124,9 @@ export function SectionsPage() {
         await deleteSection(s.id);
         toast.success("Deleted");
       } catch (err: any) {
-        toast.error(err.response?.data?.message || err.message || "Deletion failed");
+        const msg = err.response?.data?.message || err.message || "Deletion failed";
+        if (/still reference/i.test(msg)) setRefsFor({ section: s, blocked: true, refs: null });
+        else toast.error(msg);
       }
     }
   };
@@ -175,7 +192,7 @@ export function SectionsPage() {
                         <TableHead>Section</TableHead>
                         <TableHead className="text-right">Students</TableHead>
                         <TableHead>Department</TableHead>
-                        <TableHead className="text-right w-20"></TableHead>
+                        <TableHead className="text-right w-28"></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -205,10 +222,14 @@ export function SectionsPage() {
                               onClick={() => setRoutineFor(s)}>
                               <CalendarDays className="h-3.5 w-3.5 text-primary" />
                             </Button>
-                            <Button size="icon" variant="ghost" onClick={() => { setEditing(s); setForm(s); setOpen(true); }}>
+                            <Button size="icon" variant="ghost" title="View references (classes & teacher assignments)"
+                              onClick={() => setRefsFor({ section: s, blocked: false, refs: null })}>
+                              <Eye className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button size="icon" variant="ghost" title="Edit" onClick={() => { setEditing(s); setForm(s); setOpen(true); }}>
                               <Pencil className="h-3.5 w-3.5" />
                             </Button>
-                            <Button size="icon" variant="ghost" onClick={() => tryDelete(s)}>
+                            <Button size="icon" variant="ghost" title="Delete" onClick={() => tryDelete(s)}>
                               <Trash2 className="h-3.5 w-3.5 text-destructive" />
                             </Button>
                           </TableCell>
@@ -303,13 +324,11 @@ export function SectionsPage() {
         </DialogContent>
       </Dialog>
 
-      <BlockedDeleteDialog
-        open={!!blocked}
-        onOpenChange={(v) => !v && setBlocked(null)}
-        title="this section"
-        entityLabel={blocked ? `Section ${blocked.section.name} (L${blocked.section.level} T${blocked.section.term})` : ""}
-        dependencies={blocked?.deps ?? []}
-        hint="Remove this section's classes and teacher assignments first."
+      <SectionReferencesDialog
+        section={refsFor?.section ?? null}
+        blocked={refsFor?.blocked ?? false}
+        initialReferences={refsFor?.refs ?? null}
+        onOpenChange={(v) => !v && setRefsFor(null)}
       />
 
       <RoutineDialog

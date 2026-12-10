@@ -10,6 +10,8 @@ export type DepartmentalType = "Departmental" | "Non-Departmental";
 export type WeekPattern = "EVERY" | "EVEN" | "ODD";
 
 export interface Teacher {
+  /** Owning semester (teachers, sections and rooms are per semester). */
+  semester_id?: string;
   id: string;
   short_name: string;
   name: string;
@@ -37,6 +39,8 @@ export interface Course {
 }
 
 export interface Section {
+  /** Owning semester (teachers, sections and rooms are per semester). */
+  semester_id?: string;
   id: string;
   level: number;
   term: string;
@@ -47,6 +51,8 @@ export interface Section {
 }
 
 export interface Room {
+  /** Owning semester (teachers, sections and rooms are per semester). */
+  semester_id?: string;
   id: string;
   name: string;
   /** "Both" means the room can be used for either theory or sessional classes. */
@@ -153,9 +159,12 @@ export interface Semester {
 }
 
 /** Which semester-scoped data to copy when starting a semester from another one.
- *  Teachers, rooms, courses, sections, periods and days are shared by every
- *  semester, so they are always available and never copied. */
+ *  Courses, periods, days and departments are shared by every semester and are
+ *  never copied. */
 export interface SemesterCopyOptions {
+  teachers: boolean;
+  sections: boolean;
+  rooms: boolean;
   assignments: boolean;
   lab_sections: boolean;
   class_slots: boolean;
@@ -169,6 +178,10 @@ export interface SemesterCopyRequest {
 
 export interface SemesterCopySummary {
   source_semester_id: string;
+  teachers: number;
+  sections: number;
+  rooms: number;
+  skipped: number;
   assignments: number;
   lab_sections: number;
   class_slots: number;

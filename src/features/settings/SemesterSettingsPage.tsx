@@ -19,6 +19,9 @@ import { useConfirm } from "@/components/ConfirmDialog";
 const NO_COPY = "__none__";
 
 const DEFAULT_COPY_OPTIONS: SemesterCopyOptions = {
+  teachers: true,
+  sections: true,
+  rooms: true,
   assignments: true,
   lab_sections: true,
   class_slots: true,
@@ -26,41 +29,100 @@ const DEFAULT_COPY_OPTIONS: SemesterCopyOptions = {
 };
 
 const COPY_OPTION_LABELS: Array<{ key: keyof SemesterCopyOptions; label: string; hint: string }> = [
+  { key: "teachers", label: "Teachers", hint: "All teachers with their unavailability times" },
+  { key: "sections", label: "Sections", hint: "All sections of every level-term" },
+  { key: "rooms", label: "Rooms & labs", hint: "All rooms and labs with their unavailability times" },
   { key: "assignments", label: "Teacher assignments", hint: "Which teacher takes which course for which section (incl. combined sections)" },
   { key: "lab_sections", label: "Lab sections", hint: "Lab sub-sections with their sections and teachers" },
   { key: "class_slots", label: "Routine class slots", hint: "The timetable: every class with its day, time, room and week" },
   { key: "ct_mappings", label: "CT day & room mappings", hint: "Level-term CT days and rooms (CT dates and CT assignments are not copied)" },
 ];
 
+/** What each item needs copied along with it: assignments point at teachers
+ *  and sections, the routine at sections, rooms and lab sections, and so on. */
+const COPY_REQUIRES: Partial<Record<keyof SemesterCopyOptions, Array<keyof SemesterCopyOptions>>> = {
+  assignments: ["teachers", "sections"],
+  lab_sections: ["teachers", "sections"],
+  class_slots: ["sections", "rooms", "lab_sections"],
+  ct_mappings: ["rooms"],
+};
+
+/** Ticking an item also ticks what it needs; unticking an item also unticks
+ *  everything that needs it. */
+function applyCopyToggle(value: SemesterCopyOptions, key: keyof SemesterCopyOptions, on: boolean): SemesterCopyOptions {
+  const next = { ...value, [key]: on };
+  if (on) {
+    const stack = [key];
+    while (stack.length) {
+      for (const dep of COPY_REQUIRES[stack.pop()!] ?? []) {
+        if (!next[dep]) { next[dep] = true; stack.push(dep); }
+      }
+    }
+  } else {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const [k, deps] of Object.entries(COPY_REQUIRES) as Array<[keyof SemesterCopyOptions, Array<keyof SemesterCopyOptions>]>) {
+        if (next[k] && deps.some((d) => !next[d])) { next[k] = false; changed = true; }
+      }
+    }
+  }
+  return next;
+}
+
 function CopyOptionsFields({ value, onChange }: { value: SemesterCopyOptions; onChange: (v: SemesterCopyOptions) => void }) {
+  const allOn = Object.values(value).every(Boolean);
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {COPY_OPTION_LABELS.map(({ key, label, hint }) => (
-        <label key={key} className="flex items-start gap-2 cursor-pointer">
-          <Checkbox
-            checked={value[key]}
-            onCheckedChange={(c) => onChange({ ...value, [key]: c === true })}
-            className="mt-0.5"
-          />
-          <span>
-            <span className="text-sm font-medium">{label}</span>
-            <span className="block text-[11px] text-muted-foreground">{hint}</span>
-          </span>
-        </label>
-      ))}
+    <div className="space-y-3">
+      <label className="flex items-center gap-2 cursor-pointer text-sm font-medium">
+        <Checkbox
+          checked={allOn}
+          onCheckedChange={(c) =>
+            onChange(Object.fromEntries(Object.keys(value).map((k) => [k, c === true])) as unknown as SemesterCopyOptions)
+          }
+        />
+        Select all
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {COPY_OPTION_LABELS.map(({ key, label, hint }) => {
+          const needs = COPY_REQUIRES[key];
+          return (
+            <label key={key} className="flex items-start gap-2 cursor-pointer">
+              <Checkbox
+                checked={value[key]}
+                onCheckedChange={(c) => onChange(applyCopyToggle(value, key, c === true))}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="text-sm font-medium">{label}</span>
+                <span className="block text-[11px] text-muted-foreground">
+                  {hint}
+                  {needs && (
+                    <> · needs {needs.map((d) => COPY_OPTION_LABELS.find((o) => o.key === d)?.label.toLowerCase()).join(", ")}</>
+                  )}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 function describeCopy(summary: SemesterCopySummary) {
   const parts = [
+    summary.teachers && `${summary.teachers} teachers`,
+    summary.sections && `${summary.sections} sections`,
+    summary.rooms && `${summary.rooms} rooms`,
     summary.assignments && `${summary.assignments} assignments`,
     summary.lab_sections && `${summary.lab_sections} lab sections`,
     summary.class_slots && `${summary.class_slots} class slots`,
     (summary.ct_day_mappings || summary.ct_room_mappings) &&
       `${summary.ct_day_mappings + summary.ct_room_mappings} CT mappings`,
   ].filter(Boolean);
-  return parts.length ? parts.join(", ") : "nothing (the source semester had no matching data)";
+  const text = parts.length ? parts.join(", ") : "nothing new (the source had no matching data, or it already existed)";
+  return summary.skipped ? `${text} · ${summary.skipped} item(s) skipped because a section/lab they use is missing` : text;
 }
 
 export function SemesterSettingsPage() {
@@ -296,8 +358,8 @@ export function SemesterSettingsPage() {
             {copySourceId !== NO_COPY && (
               <div className="px-6 pb-4 space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  Teachers, rooms, labs, courses, sections and period times are shared by all semesters, so they are
-                  already available. Choose what to copy from{" "}
+                  Each semester has its own teachers, sections and rooms. Courses, period times and departments are
+                  shared by all semesters. Choose what to copy from{" "}
                   <span className="font-medium text-foreground">{semesters.find(s => s.id === copySourceId)?.name}</span>:
                 </p>
                 <CopyOptionsFields value={copyOptions} onChange={setCopyOptions} />
@@ -387,7 +449,9 @@ export function SemesterSettingsPage() {
             <DialogHeader>
               <DialogTitle>Copy data into {copyTarget?.name}</DialogTitle>
               <DialogDescription>
-                Bring over setup from another semester. This only works for kinds of data that {copyTarget?.name} doesn't have yet.
+                Bring over setup from another semester. Teachers, sections and rooms that {copyTarget?.name} already has
+                (same short name / name) are reused, not duplicated. Assignments, lab sections, routine and CT mappings
+                can only be copied if {copyTarget?.name} doesn't have them yet.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-4">
