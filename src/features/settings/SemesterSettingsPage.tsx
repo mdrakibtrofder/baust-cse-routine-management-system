@@ -9,15 +9,65 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { CalendarDays, Plus, Trash2, Edit2, Search, CheckCircle2 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CalendarDays, Plus, Trash2, Edit2, Search, CheckCircle2, Copy } from "lucide-react";
+import type { SemesterCopyOptions, SemesterCopySummary } from "@/lib/types";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ConfirmDialog";
+
+const NO_COPY = "__none__";
+
+const DEFAULT_COPY_OPTIONS: SemesterCopyOptions = {
+  assignments: true,
+  lab_sections: true,
+  class_slots: true,
+  ct_mappings: true,
+};
+
+const COPY_OPTION_LABELS: Array<{ key: keyof SemesterCopyOptions; label: string; hint: string }> = [
+  { key: "assignments", label: "Teacher assignments", hint: "Which teacher takes which course for which section (incl. combined sections)" },
+  { key: "lab_sections", label: "Lab sections", hint: "Lab sub-sections with their sections and teachers" },
+  { key: "class_slots", label: "Routine class slots", hint: "The timetable: every class with its day, time, room and week" },
+  { key: "ct_mappings", label: "CT day & room mappings", hint: "Level-term CT days and rooms (CT dates and CT assignments are not copied)" },
+];
+
+function CopyOptionsFields({ value, onChange }: { value: SemesterCopyOptions; onChange: (v: SemesterCopyOptions) => void }) {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {COPY_OPTION_LABELS.map(({ key, label, hint }) => (
+        <label key={key} className="flex items-start gap-2 cursor-pointer">
+          <Checkbox
+            checked={value[key]}
+            onCheckedChange={(c) => onChange({ ...value, [key]: c === true })}
+            className="mt-0.5"
+          />
+          <span>
+            <span className="text-sm font-medium">{label}</span>
+            <span className="block text-[11px] text-muted-foreground">{hint}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function describeCopy(summary: SemesterCopySummary) {
+  const parts = [
+    summary.assignments && `${summary.assignments} assignments`,
+    summary.lab_sections && `${summary.lab_sections} lab sections`,
+    summary.class_slots && `${summary.class_slots} class slots`,
+    (summary.ct_day_mappings || summary.ct_room_mappings) &&
+      `${summary.ct_day_mappings + summary.ct_room_mappings} CT mappings`,
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : "nothing (the source semester had no matching data)";
+}
 
 export function SemesterSettingsPage() {
   const {
     years, addYear, updateYear, deleteYear,
     semester_types, addSemesterType, updateSemesterType, deleteSemesterType,
-    semesters, addSemester, updateSemester, deleteSemester
+    semesters, addSemester, updateSemester, deleteSemester, copySemesterData
   } = useStore();
   const confirm = useConfirm();
 
@@ -30,6 +80,17 @@ export function SemesterSettingsPage() {
   
   const [selectedYearId, setSelectedYearId] = useState("");
   const [selectedTypeId, setSelectedTypeId] = useState("");
+  const [copySourceId, setCopySourceId] = useState(NO_COPY);
+  const [copyOptions, setCopyOptions] = useState<SemesterCopyOptions>(DEFAULT_COPY_OPTIONS);
+  const [makeActive, setMakeActive] = useState(true);
+  const [creating, setCreating] = useState(false);
+
+  // "Copy data into an existing semester" dialog
+  const [copyTargetId, setCopyTargetId] = useState<string | null>(null);
+  const [dialogSourceId, setDialogSourceId] = useState("");
+  const [dialogOptions, setDialogOptions] = useState<SemesterCopyOptions>(DEFAULT_COPY_OPTIONS);
+  const [copying, setCopying] = useState(false);
+  const copyTarget = semesters.find(s => s.id === copyTargetId) || null;
 
   const filteredYears = years.filter(y => y.value.toString().includes(yearSearch));
   const filteredTypes = semester_types.filter(t => t.name.toLowerCase().includes(typeSearch.toLowerCase()));
@@ -97,16 +158,64 @@ export function SemesterSettingsPage() {
       toast.error(`"${name}" already exists — this year and type combination is already a semester.`);
       return;
     }
+    const copying = copySourceId !== NO_COPY;
+    if (copying && !Object.values(copyOptions).some(Boolean)) {
+      toast.error("Tick at least one thing to copy, or choose \"Start empty\"");
+      return;
+    }
+    const source = semesters.find(s => s.id === copySourceId);
+    setCreating(true);
     try {
-      await addSemester({
-        name,
-        year_id: selectedYearId,
-        type_id: selectedTypeId,
-        is_active: semesters.length === 0
-      });
-      toast.success(`Semester "${name}" created`);
+      const summary = await addSemester(
+        {
+          name,
+          year_id: selectedYearId,
+          type_id: selectedTypeId,
+          is_active: semesters.length === 0 || makeActive,
+        },
+        copying ? { source_semester_id: copySourceId, options: copyOptions } : undefined,
+      );
+      toast.success(
+        summary && source
+          ? `Semester "${name}" created — copied from ${source.name}: ${describeCopy(summary)}`
+          : `Semester "${name}" created`,
+      );
+      setSelectedYearId("");
+      setSelectedTypeId("");
+      setCopySourceId(NO_COPY);
+      setCopyOptions(DEFAULT_COPY_OPTIONS);
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || "Failed to create semester");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const openCopyDialog = (targetId: string) => {
+    setCopyTargetId(targetId);
+    setDialogSourceId("");
+    setDialogOptions(DEFAULT_COPY_OPTIONS);
+  };
+
+  const handleCopyIntoExisting = async () => {
+    if (!copyTarget || !dialogSourceId) {
+      toast.error("Choose a semester to copy from");
+      return;
+    }
+    if (!Object.values(dialogOptions).some(Boolean)) {
+      toast.error("Tick at least one thing to copy");
+      return;
+    }
+    const source = semesters.find(s => s.id === dialogSourceId);
+    setCopying(true);
+    try {
+      const summary = await copySemesterData(copyTarget.id, { source_semester_id: dialogSourceId, options: dialogOptions });
+      toast.success(`Copied into ${copyTarget.name} from ${source?.name ?? "source"}: ${describeCopy(summary)}`);
+      setCopyTargetId(null);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to copy semester data");
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -136,8 +245,8 @@ export function SemesterSettingsPage() {
               <CardTitle>Create New Semester</CardTitle>
               <CardDescription>Combine a year and a type to create a specific semester session.</CardDescription>
             </CardHeader>
-            <CardContent className="flex items-end gap-4">
-              <div className="grid gap-2 flex-1">
+            <CardContent className="flex flex-wrap items-end gap-4">
+              <div className="grid gap-2 flex-1 min-w-[160px]">
                 <Label>Year</Label>
                 <Select value={selectedYearId} onValueChange={setSelectedYearId}>
                   <SelectTrigger>
@@ -163,11 +272,43 @@ export function SemesterSettingsPage() {
                   </SelectContent>
                 </Select>
               </div>
-              <Button onClick={handleCreateSemester}>
+              <div className="grid gap-2 flex-1">
+                <Label>Copy data from</Label>
+                <Select value={copySourceId} onValueChange={setCopySourceId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Start empty" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_COPY}>Start empty (don't copy)</SelectItem>
+                    {semesters.map(s => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}{s.is_active ? " (active)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button onClick={handleCreateSemester} disabled={creating}>
                 <Plus className="h-4 w-4 mr-2" />
-                Create Semester
+                {creating ? "Creating…" : "Create Semester"}
               </Button>
             </CardContent>
+            {copySourceId !== NO_COPY && (
+              <div className="px-6 pb-4 space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  Teachers, rooms, labs, courses, sections and period times are shared by all semesters, so they are
+                  already available. Choose what to copy from{" "}
+                  <span className="font-medium text-foreground">{semesters.find(s => s.id === copySourceId)?.name}</span>:
+                </p>
+                <CopyOptionsFields value={copyOptions} onChange={setCopyOptions} />
+              </div>
+            )}
+            {semesters.length > 0 && (
+              <label className="flex items-center gap-2 px-6 pb-4 cursor-pointer text-sm">
+                <Checkbox checked={makeActive} onCheckedChange={(c) => setMakeActive(c === true)} />
+                Make the new semester active after creating it
+              </label>
+            )}
             {selectedYearId && selectedTypeId && semesterDup(selectedYearId, selectedTypeId) && (
               <p className="text-[11px] text-destructive px-6 pb-3 -mt-2">
                 This year and type combination is already a semester.
@@ -211,6 +352,16 @@ export function SemesterSettingsPage() {
                       )}
                     </TableCell>
                     <TableCell className="text-right">
+                      {semesters.length > 1 && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          title="Copy data from another semester"
+                          onClick={() => openCopyDialog(s.id)}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      )}
                       <Button 
                         variant="ghost" 
                         size="icon"
@@ -230,6 +381,40 @@ export function SemesterSettingsPage() {
             </Table>
           </div>
         </TabsContent>
+
+        <Dialog open={!!copyTarget} onOpenChange={(open) => { if (!open) setCopyTargetId(null); }}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Copy data into {copyTarget?.name}</DialogTitle>
+              <DialogDescription>
+                Bring over setup from another semester. This only works for kinds of data that {copyTarget?.name} doesn't have yet.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="grid gap-2">
+                <Label>Copy from</Label>
+                <Select value={dialogSourceId} onValueChange={setDialogSourceId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a semester" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {semesters.filter(s => s.id !== copyTargetId).map(s => (
+                      <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <CopyOptionsFields value={dialogOptions} onChange={setDialogOptions} />
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCopyTargetId(null)}>Cancel</Button>
+              <Button onClick={handleCopyIntoExisting} disabled={copying || !dialogSourceId}>
+                <Copy className="h-4 w-4 mr-2" />
+                {copying ? "Copying…" : "Copy data"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Years Tab */}
         <TabsContent value="years" className="space-y-4 pt-4">

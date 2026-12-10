@@ -152,6 +152,30 @@ export interface Semester {
   type_ref?: SemesterType;
 }
 
+/** Which semester-scoped data to copy when starting a semester from another one.
+ *  Teachers, rooms, courses, sections, periods and days are shared by every
+ *  semester, so they are always available and never copied. */
+export interface SemesterCopyOptions {
+  assignments: boolean;
+  lab_sections: boolean;
+  class_slots: boolean;
+  ct_mappings: boolean;
+}
+
+export interface SemesterCopyRequest {
+  source_semester_id: string;
+  options: SemesterCopyOptions;
+}
+
+export interface SemesterCopySummary {
+  source_semester_id: string;
+  assignments: number;
+  lab_sections: number;
+  class_slots: number;
+  ct_day_mappings: number;
+  ct_room_mappings: number;
+}
+
 /** A recurring weekly window when a teacher is unavailable */
 export interface TeacherUnavailability {
   id: string;

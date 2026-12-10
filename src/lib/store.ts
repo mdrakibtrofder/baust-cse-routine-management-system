@@ -19,6 +19,8 @@ import type {
   RoomUnavailability,
   AppSettings,
   PriorityClass,
+  SemesterCopyRequest,
+  SemesterCopySummary,
 } from "./types";
 
 interface AuthState {
@@ -49,7 +51,9 @@ interface StoreState extends AppData {
 
   // semesters
   setActiveSemester: (id: string) => void;
-  addSemester: (s: Omit<Semester, "id">) => Promise<void>;
+  addSemester: (s: Omit<Semester, "id">, copy?: SemesterCopyRequest) => Promise<SemesterCopySummary | null>;
+  /** Copy semester-scoped data from another semester into an existing one. */
+  copySemesterData: (target_id: string, copy: SemesterCopyRequest) => Promise<SemesterCopySummary>;
   updateSemester: (id: string, s: Partial<Semester>) => Promise<Semester>;
   deleteSemester: (id: string) => Promise<void>;
   
@@ -281,11 +285,29 @@ export const useStore = create<StoreState>((set, get) => ({
     } catch (err: any) { set({ error: err.message }); }
   },
 
-  addSemester: async (s) => {
+  addSemester: async (s, copy) => {
     try {
-      const res = await api.post<Semester>('/semesters', s);
+      const payload = copy
+        ? { ...s, copy_from_semester_id: copy.source_semester_id, copy_options: copy.options }
+        : s;
+      const { copy_summary, ...res } = await api.post<Semester & { copy_summary?: SemesterCopySummary | null }>('/semesters', payload);
       set((state) => ({ semesters: [...state.semesters, res] }));
       if (res.is_active) await get().setActiveSemester(res.id);
+      return copy_summary ?? null;
+    } catch (err: any) {
+      set({ error: err.message });
+      throw err;
+    }
+  },
+  copySemesterData: async (target_id, copy) => {
+    try {
+      const res = await api.post<{ semester_id: string; copy_summary: SemesterCopySummary }>(
+        `/semesters/${target_id}/copy-from`,
+        { source_semester_id: copy.source_semester_id, options: copy.options },
+      );
+      // Reload the semester-scoped data if the semester being viewed was the target.
+      if (get().active_semester_id === target_id) await get().setActiveSemester(target_id);
+      return res.copy_summary;
     } catch (err: any) {
       set({ error: err.message });
       throw err;
