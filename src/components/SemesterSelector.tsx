@@ -20,7 +20,7 @@ export function SemesterSelector({ compact = false }: { compact?: boolean }) {
     <div className={compact ? "flex items-center gap-1.5" : "space-y-1"}>
       {!compact && (
         <div className="text-[11px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
-          <CalendarRange className="h-3 w-3" /> Active Semester
+          <CalendarRange className="h-3 w-3" /> Semester
         </div>
       )}
       <Select value={active} onValueChange={setActive}>
@@ -35,6 +35,7 @@ export function SemesterSelector({ compact = false }: { compact?: boolean }) {
               {byYear.get(y)!.map((s) => (
                 <SelectItem key={s.id} value={s.id}>
                   {s.name}
+                  {s.is_active && " (active)"}
                 </SelectItem>
               ))}
             </SelectGroup>

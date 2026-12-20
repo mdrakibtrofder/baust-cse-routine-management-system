@@ -30,3 +30,7 @@ export const CT_UNLOCK_PASSWORD = "BAUST_FAMILY";
 /** A section or teacher with more class hours than this in one day is flagged in
  *  Routine Insights. One theory period counts as one hour, a sessional as three. */
 export const MAX_CLASS_HOURS_PER_DAY = 6;
+
+/** Sentence the user has to type before the routine is cleaned. Keep in sync with
+ *  the copy in the backend's routine-generator.service.ts. */
+export const CLEAN_ROUTINE_CONFIRMATION = "I confirm that I want to clean routine";

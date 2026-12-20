@@ -18,6 +18,8 @@ import {
   ScrollText
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CleanRoutineButton } from "@/components/CleanRoutineButton";
+import { useRoutineSemester } from "@/hooks/use-routine-semester";
 import { GenerationLogLines } from "./GenerationLogLines";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
@@ -28,6 +30,7 @@ export function RoutineGeneratorPage() {
   const [isPolling, setIsPolling] = useState(false);
   const [resolveConflicts, setResolveConflicts] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { viewed, blocked } = useRoutineSemester();
 
   const fetchStatus = async () => {
     const res = await store.getRoutineGenerationStatus();
@@ -63,7 +66,12 @@ export function RoutineGeneratorPage() {
   }, [status?.logs]);
 
   const handleStart = async () => {
-    await store.startRoutineGeneration(resolveConflicts);
+    try {
+      await store.startRoutineGeneration(resolveConflicts);
+    } catch (e) {
+      toast.error(`Generation not started: ${(e as Error).message}`);
+      return;
+    }
     setIsPolling(true);
     toast.info("Routine generation started");
   };
@@ -98,9 +106,10 @@ export function RoutineGeneratorPage() {
     <div className="flex flex-col h-screen bg-background">
       <PageHeader 
         title="Automated Routine Generation" 
-        subtitle="Full generation process monitor"
+        subtitle={viewed ? `Semester: ${viewed.name}${blocked ? "" : " (active)"}` : "Full generation process monitor"}
         rightSlot={
           <>
+            <CleanRoutineButton disabled={isRunning || isPaused} />
             <Link to="/generation-log">
               <Button variant="outline" size="sm" className="gap-2">
                 <ScrollText className="h-4 w-4" /> Last Generation Log
@@ -116,6 +125,14 @@ export function RoutineGeneratorPage() {
       />
       
       <div className="flex-1 p-4 sm:p-6 overflow-hidden flex flex-col gap-6 max-w-5xl mx-auto w-full">
+        {blocked && (
+          <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            A routine can only be generated for the active semester. {blocked}{" "}
+            <Link to="/semester-settings" className="font-semibold underline">
+              Open Semester Settings
+            </Link>
+          </div>
+        )}
         {/* Progress Card */}
         <div className="bg-card rounded-xl border shadow-sm p-6 space-y-4">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -149,7 +166,7 @@ export function RoutineGeneratorPage() {
                     />
                     Auto-resolve conflicts
                   </label>
-                  <Button onClick={handleStart} className="gap-2 px-6">
+                  <Button onClick={handleStart} disabled={!!blocked} className="gap-2 px-6">
                     <Play className="h-4 w-4 fill-current" /> {isIdle ? "Start Generation" : "Restart"}
                   </Button>
                 </>

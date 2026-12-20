@@ -47,6 +47,7 @@ const ACTION_STYLE: Record<ActivityAction, { label: string; className: string }>
   COUPLE: { label: "Coupled", className: "bg-fuchsia-50 border-fuchsia-200 text-fuchsia-700" },
   DELETE: { label: "Deleted", className: "bg-rose-50 border-rose-200 text-rose-700" },
   COPY: { label: "Copied", className: "bg-amber-50 border-amber-200 text-amber-800" },
+  CLEAN: { label: "Cleaned", className: "bg-rose-50 border-rose-200 text-rose-700" },
   GENERATE: { label: "Generated", className: "bg-violet-50 border-violet-200 text-violet-700" },
 };
 

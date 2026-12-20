@@ -145,6 +145,8 @@ interface StoreState extends AppData {
   resumeRoutineGeneration: () => Promise<void>;
   stopRoutineGeneration: () => Promise<void>;
   getRoutineGenerationStatus: () => Promise<any>;
+  /** Remove every class of the active semester's routine. */
+  cleanRoutine: (confirmation: string, includeLocked: boolean) => Promise<{ removed: number; kept: number }>;
 }
 
 /** Store update after classes changed place. The assignment is sent back only when
@@ -155,6 +157,10 @@ const withMovedSlots = (s: AppData, slots: ClassSlot[], assignment: CourseSectio
     course_section_teachers: s.course_section_teachers.map((x) => (x.id === assignment.id ? { ...x, ...assignment } : x)),
   }),
 });
+
+/** Only one semester is active: when `saved` is, the others no longer are. */
+const withActive = (semesters: Semester[], saved: Semester): Semester[] =>
+  saved.is_active ? semesters.map((x) => ({ ...x, is_active: x.id === saved.id })) : semesters;
 
 const safeNum = (v: any) => {
   const n = Number(v);
@@ -326,7 +332,7 @@ export const useStore = create<StoreState>((set, get) => ({
         ? { ...s, copy_from_semester_id: copy.source_semester_id, copy_options: copy.options }
         : s;
       const { copy_summary, ...res } = await api.post<Semester & { copy_summary?: SemesterCopySummary | null }>('/semesters', payload);
-      set((state) => ({ semesters: [...state.semesters, res] }));
+      set((state) => ({ semesters: [...withActive(state.semesters, res), res] }));
       if (res.is_active) await get().setActiveSemester(res.id);
       return copy_summary ?? null;
     } catch (err: any) {
@@ -351,7 +357,7 @@ export const useStore = create<StoreState>((set, get) => ({
   updateSemester: async (id, s) => {
     try {
       const res = await api.patch<Semester>(`/semesters/${id}`, s);
-      set((state) => ({ semesters: state.semesters.map((x) => (x.id === id ? res : x)) }));
+      set((state) => ({ semesters: withActive(state.semesters, res).map((x) => (x.id === id ? res : x)) }));
       if (res.is_active) await get().setActiveSemester(res.id);
       return res;
     } catch (err: any) { 
@@ -394,11 +400,9 @@ export const useStore = create<StoreState>((set, get) => ({
     set({ active_semester_id: id, isLoading: true });
     try {
       const semesterData = await loadSemesterData(id);
-      set((s) => ({
-        ...semesterData,
-        semesters: s.semesters.map(sem => ({ ...sem, is_active: sem.id === id })),
-        isLoading: false
-      }));
+      // Only what is being viewed changes. Which semester is active (`is_active`)
+      // is set in Semester Settings and must keep showing the saved value.
+      set({ ...semesterData, isLoading: false });
     } catch (err: any) {
       set({ error: err.message, isLoading: false });
     }
@@ -894,7 +898,21 @@ export const useStore = create<StoreState>((set, get) => ({
         semester_id: get().active_semester_id,
         resolve_conflicts: resolveConflicts,
       });
-    } catch (err: any) { set({ error: err.message }); }
+    } catch (err: any) {
+      set({ error: err.message });
+      throw err;
+    }
+  },
+  cleanRoutine: async (confirmation, includeLocked) => {
+    const semester_id = get().active_semester_id;
+    const res = await api.post<{ removed: number; kept: number }>('/routine-generator/clean', {
+      semester_id,
+      confirmation,
+      include_locked: includeLocked,
+    });
+    const slots = await api.get<ClassSlot[]>(`/class-slots?semester_id=${semester_id}`);
+    if (get().active_semester_id === semester_id) set({ class_slots: slots });
+    return res;
   },
   pauseRoutineGeneration: async () => {
     try {

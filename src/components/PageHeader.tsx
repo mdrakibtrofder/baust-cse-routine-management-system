@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { useRef } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { Link } from "@tanstack/react-router";
+import { CleanRoutineButton } from "@/components/CleanRoutineButton";
 
 interface Props {
   title: string;
@@ -99,6 +100,7 @@ export function PageHeader({
               </Button>
             </Link>
           )}
+          {showReset && <CleanRoutineButton />}
           {showReset && (
             <Link to="/generate-routine">
               <Button
