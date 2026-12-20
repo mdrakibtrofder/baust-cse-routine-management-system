@@ -24,6 +24,7 @@ import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as CoursesRouteImport } from './routes/courses'
 import { Route as ConflictedClassesRouteImport } from './routes/conflicted-classes'
 import { Route as AvailabilityRouteImport } from './routes/availability'
+import { Route as ActivityLogRouteImport } from './routes/activity-log'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CtScheduleViewRouteImport } from './routes/ct-schedule.view'
 import { Route as CtScheduleTeachersRouteImport } from './routes/ct-schedule.teachers'
@@ -108,6 +109,11 @@ const AvailabilityRoute = AvailabilityRouteImport.update({
   path: '/availability',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ActivityLogRoute = ActivityLogRouteImport.update({
+  id: '/activity-log',
+  path: '/activity-log',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -151,6 +157,7 @@ const CtScheduleConfigRoute = CtScheduleConfigRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
   '/courses': typeof CoursesRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
   '/courses': typeof CoursesRoute
@@ -202,6 +210,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
   '/courses': typeof CoursesRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
     | '/courses'
@@ -254,6 +264,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
     | '/courses'
@@ -279,6 +290,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
     | '/courses'
@@ -305,6 +317,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ActivityLogRoute: typeof ActivityLogRoute
   AvailabilityRoute: typeof AvailabilityRoute
   ConflictedClassesRoute: typeof ConflictedClassesRoute
   CoursesRoute: typeof CoursesRoute
@@ -436,6 +449,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AvailabilityRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/activity-log': {
+      id: '/activity-log'
+      path: '/activity-log'
+      fullPath: '/activity-log'
+      preLoaderRoute: typeof ActivityLogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -497,6 +517,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ActivityLogRoute: ActivityLogRoute,
   AvailabilityRoute: AvailabilityRoute,
   ConflictedClassesRoute: ConflictedClassesRoute,
   CoursesRoute: CoursesRoute,

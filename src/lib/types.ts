@@ -454,3 +454,32 @@ export const COURSE_TYPE_INFO: Record<
     weekPattern: "EVERY",
   },
 };
+
+export type ActivityAction = "CREATE" | "UPDATE" | "DELETE" | "MOVE" | "SWAP" | "COPY" | "GENERATE";
+
+/** One line of the activity log, already written out as text by the backend. */
+export interface ActivityLog {
+  id: string;
+  created_at: string;
+  semester_id: string | null;
+  semester_name: string | null;
+  /** Routine version the change was made on (0 = before the first generation);
+   *  null for data shared by all semesters. */
+  version: number | null;
+  actor: string;
+  action: ActivityAction;
+  entity: string;
+  title: string;
+  course: string | null;
+  section: string | null;
+  teacher: string | null;
+  room: string | null;
+  schedule: string | null;
+  summary: string | null;
+  changes: { field: string; from: string | null; to: string | null }[];
+}
+
+export interface ActivityLogFacets {
+  versions: { version: number; entries: number; generated_at: string | null }[];
+  entities: string[];
+}

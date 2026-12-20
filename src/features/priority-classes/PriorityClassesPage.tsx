@@ -41,7 +41,7 @@ export function PriorityClassesPage() {
   const [deptId, setDeptId] = useState("");
   const [level, setLevel] = useState("1");
   const [term, setTerm] = useState("I");
-  const [sectionId, setSectionId] = useState("");
+  const [sectionIds, setSectionIds] = useState<string[]>([]);
   const [courseType, setCourseType] = useState<'Theory' | 'Sessional'>('Theory');
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
   const [selectedRoomIds, setSelectedRoomIds] = useState<string[]>([]);
@@ -102,15 +102,14 @@ export function PriorityClassesPage() {
     );
   }, [data.sections, deptId, level, term]);
 
-  // Auto-select first available section when Level/Term/Dept changes (or on dialog open)
+  // Keep only sections of the chosen department/level/term. A level-term with a
+  // single section needs no choice, so it is selected straight away.
   useEffect(() => {
-    if (filteredSections.length > 0) {
-      const exists = filteredSections.some((s) => s.id === sectionId);
-      if (!exists) setSectionId(filteredSections[0].id);
-    } else if (sectionId) {
-      setSectionId("");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setSectionIds((prev) => {
+      const valid = prev.filter((id) => filteredSections.some((s) => s.id === id));
+      if (valid.length === 0 && filteredSections.length === 1) return [filteredSections[0].id];
+      return valid.length === prev.length ? prev : valid;
+    });
   }, [filteredSections]);
 
   const filteredFilterSectionsOptions = useMemo(() => {
@@ -256,7 +255,7 @@ export function PriorityClassesPage() {
     if (cseDept) setDeptId(cseDept.id);
     setLevel("1");
     setTerm("I");
-    setSectionId("");
+    setSectionIds([]);
     setCourseType("Theory");
     setSelectedCourseIds([]);
     setSelectedRoomIds([]);
@@ -270,7 +269,7 @@ export function PriorityClassesPage() {
     setDeptId(item.department_id);
     setLevel(String(item.level));
     setTerm(item.term);
-    setSectionId(item.section_id);
+    setSectionIds([item.section_id]);
     setCourseType(item.course_type || "Theory");
     setSelectedCourseIds(item.course_ids || []);
     setSelectedRoomIds(item.room_ids || []);
@@ -289,7 +288,7 @@ export function PriorityClassesPage() {
     setDeptId(item.department_id);
     setLevel(String(item.level));
     setTerm(item.term);
-    setSectionId(item.section_id);
+    setSectionIds([item.section_id]);
     setCourseType(item.course_type || "Theory");
     setSelectedCourseIds(item.course_ids || []);
     setSelectedRoomIds(item.room_ids || []);
@@ -314,8 +313,8 @@ export function PriorityClassesPage() {
         toast.error("Please select Level and Term");
         return false;
       }
-      if (!sectionId) {
-        toast.error("Please select a Section");
+      if (sectionIds.length === 0) {
+        toast.error("Please select at least one Section");
         return false;
       }
     }
@@ -384,16 +383,15 @@ export function PriorityClassesPage() {
 
     try {
       const dept = data.departments.find(d => d.id === deptId);
-      const section = data.sections.find(s => s.id === sectionId);
       const deptShortName = dept?.short_name || "Dept";
-      const sectionName = section?.name || "Sec";
-      
+      const chosen = filteredSections.filter((s) => sectionIds.includes(s.id));
+      const sectionNames = chosen.map((s) => s.name).join(", ");
+
       const payload = {
         semester_id: data.active_semester_id,
         department_id: deptId,
         level: Number(level),
         term,
-        section_id: sectionId,
         course_type: courseType,
         course_ids: selectedCourseIds,
         room_ids: selectedRoomIds,
@@ -401,13 +399,19 @@ export function PriorityClassesPage() {
         days: selectedDays,
       };
 
-      const messageBase = `Priority Class for ${deptShortName} Level ${level} Term ${term} Section ${sectionName}`;
+      const messageBase = `Priority Class for ${deptShortName} Level ${level} Term ${term} Section${chosen.length > 1 ? "s" : ""} ${sectionNames}`;
 
       if (editingId) {
-        await data.updatePriorityClass(editingId, payload);
+        // A rule belongs to one section: the edited rule keeps its own section when
+        // that is still ticked, and every other ticked section gets a new rule.
+        const original = data.priority_classes.find((p) => p.id === editingId)?.section_id;
+        const keep = original && sectionIds.includes(original) ? original : sectionIds[0];
+        const others = sectionIds.filter((id) => id !== keep);
+        await data.updatePriorityClass(editingId, { ...payload, section_id: keep });
+        if (others.length > 0) await data.addPriorityClasses(payload, others);
         toast.success(`${messageBase} updated successfully!`);
       } else {
-        await data.addPriorityClass(payload);
+        await data.addPriorityClasses(payload, sectionIds);
         toast.success(`${messageBase} saved successfully!`);
       }
       setIsOpen(false);
@@ -439,6 +443,7 @@ export function PriorityClassesPage() {
 
   // Select-all helpers for optional multi-select steps
   const allCourseIds = useMemo(() => filteredCourses.map((c) => c.id), [filteredCourses]);
+  const allSectionIds = useMemo(() => filteredSections.map((s) => s.id), [filteredSections]);
   const allPeriodIds = useMemo(() => filteredPeriods.map((p) => p.id), [filteredPeriods]);
   const allDayNames = useMemo(() => data.days.map((d) => d.name), [data.days]);
 
@@ -459,6 +464,7 @@ export function PriorityClassesPage() {
 
   const toggleAllCourses = () =>
     toggleSelectAll(allCourseIds, selectedCourseIds, setSelectedCourseIds, "courses");
+  const toggleAllSections = () => toggleSelectAll(allSectionIds, sectionIds, setSectionIds, "sections");
   const toggleAllPeriods = () =>
     toggleSelectAll(allPeriodIds, selectedPeriods.map((p) => p.id), (ids) => {
       setSelectedPeriods(filteredPeriods.filter((p) => ids.includes(p.id)));
@@ -466,6 +472,7 @@ export function PriorityClassesPage() {
   const toggleAllDays = () => toggleSelectAll(allDayNames, selectedDays, setSelectedDays, "days");
 
   const isAllCourses = allCourseIds.length > 0 && selectedCourseIds.length === allCourseIds.length;
+  const isAllSections = allSectionIds.length > 0 && sectionIds.length === allSectionIds.length;
   const isAllPeriods = allPeriodIds.length > 0 && selectedPeriods.length === allPeriodIds.length;
   const isAllDays = allDayNames.length > 0 && selectedDays.length === allDayNames.length;
 
@@ -814,7 +821,7 @@ export function PriorityClassesPage() {
                 <div className="rounded-lg bg-blue-50 border border-blue-200 p-3 flex gap-2 text-blue-800 text-xs">
                   <Calendar className="h-4 w-4 shrink-0 text-blue-600" />
                   <div>
-                    <span className="font-semibold">Step 2: Level, Term, Section (Mandatory).</span> Specify the class level, term, and section.
+                    <span className="font-semibold">Step 2: Level, Term, Section (Mandatory).</span> Specify the class level and term, then tick one or more sections.
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4 mt-2">
@@ -823,7 +830,7 @@ export function PriorityClassesPage() {
                     <Combobox
                       options={["1", "2", "3", "4"].map((l) => ({ value: l, label: `Level ${l}` }))}
                       value={level}
-                      onValueChange={(v) => { setLevel(v); setSectionId(""); }}
+                      onValueChange={setLevel}
                       placeholder="Select Level..."
                       className="w-full bg-background"
                     />
@@ -833,22 +840,58 @@ export function PriorityClassesPage() {
                     <Combobox
                       options={["I", "II"].map((t) => ({ value: t, label: `Term ${t}` }))}
                       value={term}
-                      onValueChange={(v) => { setTerm(v); setSectionId(""); }}
+                      onValueChange={setTerm}
                       placeholder="Select Term..."
                       className="w-full bg-background"
                     />
                   </div>
                 </div>
                 <div className="space-y-2 mt-2">
-                  <Label htmlFor="section">Section</Label>
-                  <Combobox
-                    options={filteredSections.map((s) => ({ value: s.id, label: `Section ${s.name} (${s.total_students} students)` }))}
-                    value={sectionId}
-                    onValueChange={setSectionId}
-                    placeholder={filteredSections.length === 0 ? "No sections available" : "Select Section..."}
-                    disabled={filteredSections.length === 0}
-                    className="w-full bg-background"
-                  />
+                  <div className="flex items-center justify-between">
+                    <Label className="text-sm font-medium">Sections</Label>
+                    {filteredSections.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={toggleAllSections}
+                        className={cn(
+                          "inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold transition",
+                          isAllSections
+                            ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                            : "text-primary bg-primary/10 hover:bg-primary/20"
+                        )}
+                      >
+                        <ListChecks className="h-3 w-3" />
+                        {isAllSections ? "Unselect all" : "Select all"}
+                      </button>
+                    )}
+                  </div>
+                  {filteredSections.length === 0 ? (
+                    <div className="text-center py-8 text-xs text-muted-foreground border rounded-lg bg-muted/20">
+                      No sections available for selected Level/Term/Department.
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-2 border rounded-lg p-3 max-h-48 overflow-y-auto">
+                      {filteredSections.map((s) => (
+                        <div key={s.id} className="flex items-center space-x-2 p-1.5 hover:bg-muted/30 rounded">
+                          <Checkbox
+                            id={`section-${s.id}`}
+                            checked={sectionIds.includes(s.id)}
+                            onCheckedChange={(val) =>
+                              setSectionIds((prev) => (val ? [...prev, s.id] : prev.filter((id) => id !== s.id)))
+                            }
+                          />
+                          <label htmlFor={`section-${s.id}`} className="text-xs font-medium cursor-pointer leading-none">
+                            Section {s.name} ({s.total_students} students)
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    {editingId
+                      ? "Ticking more sections adds a copy of this rule for each of them."
+                      : "One rule is saved for each ticked section, so each can be edited or deleted on its own."}
+                  </p>
                 </div>
               </div>
             )}
@@ -908,7 +951,7 @@ export function PriorityClassesPage() {
                 <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 flex gap-2 text-amber-800 text-xs">
                   <BookOpen className="h-4 w-4 shrink-0 text-amber-600" />
                   <div>
-                    <span className="font-semibold">Step 4: Course Selection (Optional).</span> Select specific courses in this section to apply priority, or skip to apply to all courses of this section.
+                    <span className="font-semibold">Step 4: Course Selection (Optional).</span> Select specific courses to apply priority, or skip to apply to all courses of the selected sections.
                   </div>
                 </div>
                 <div className="flex items-center justify-between mt-2">

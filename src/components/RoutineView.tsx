@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { cn, compareTimeValues, fmtTime12, fmtRange12, sortDays, fmtDayTitle } from "@/lib/utils";
-import { BookOpen, MapPin, Coffee, FlaskConical, FileSpreadsheet, FileText, FileType, FileJson, Image as ImageIcon, Eye, Users, Ban, Archive, Repeat2, ArrowLeftRight } from "lucide-react";
+import { BookOpen, MapPin, Coffee, FlaskConical, FileSpreadsheet, FileText, FileType, FileJson, Image as ImageIcon, Eye, Users, Ban, Archive, Repeat2, ArrowLeftRight, Move } from "lucide-react";
 import { COURSE_TYPE_INFO, type ClassSlot, type Section } from "@/lib/types";
 import { timesOverlap } from "@/lib/conflicts";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import { SwapRoomModal } from "@/components/SwapRoomModal";
 import { SwapClassModal } from "@/components/SwapClassModal";
 import { candidateSectionsForCourse } from "@/lib/course-sections";
 import { filterScopeSlots } from "@/lib/routine-scope";
+import { dropKey, findDropTargets, isMovable, type DropTarget } from "@/lib/class-move";
+import { useConfirm } from "@/components/ConfirmDialog";
 import { TeacherRoutineLink, RoomRoutineLink, SectionRoutineLink } from "@/components/RoutineLink";
 
 const DEFAULT_DEPT = "CSE";
@@ -159,6 +161,54 @@ export function RoutineView({
     return !!p && isBreakPeriod(p);
   };
 
+  const confirm = useConfirm();
+  /** Theory class being dragged to a blank cell — section routine only. */
+  const [dragSlot, setDragSlot] = useState<ClassSlot | null>(null);
+  const [hoverCell, setHoverCell] = useState<string | null>(null);
+  const canDrag = scope.kind === "section" && !swapMode && !classSwapMode;
+  const dropTargets = useMemo(
+    () => (dragSlot ? findDropTargets(data, dragSlot, theoryPeriods, isBreak) : new Map<string, DropTarget>()),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dragSlot, theoryPeriods, data.class_slots],
+  );
+
+  const endDrag = () => {
+    setDragSlot(null);
+    setHoverCell(null);
+  };
+
+  const dropOn = async (target: DropTarget) => {
+    const slot = dragSlot;
+    endDrag();
+    if (!slot) return;
+    const code = data.courses.find((c) => c.id === slot.course_id)?.code ?? "Class";
+    const place = `${fmtDayTitle(target.day)} ${fmtRange12(target.start, target.end)}`;
+    const force = target.conflicts.length > 0;
+    if (force) {
+      const ok = await confirm({
+        title: `Move ${code} to ${place}?`,
+        description: (
+          <span className="block space-y-2">
+            <span className="block">This place is blank for the section, but it causes a conflict:</span>
+            {target.conflicts.map((c, i) => (
+              <span key={i} className="block rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900">
+                {c.message}
+              </span>
+            ))}
+          </span>
+        ),
+        confirmLabel: "Move anyway",
+      });
+      if (!ok) return;
+    }
+    try {
+      await data.moveClassSlot(slot.id, { day: target.day, start: target.start, end: target.end }, force);
+      toast.success(`${code} moved to ${place}`);
+    } catch (e: any) {
+      toast.error(`${code} was not moved: ${e.message}`);
+    }
+  };
+
   // When > 6 columns, table scrolls horizontally — no font reduction
   const isExtended = theoryPeriods.length > 6;
   // Default 6-col view gets wider cells; extended view keeps standard width and scrolls
@@ -264,6 +314,13 @@ export function RoutineView({
           </Button>
         </div>
       </div>
+
+      {canDrag && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Move className="h-3.5 w-3.5 shrink-0" />
+          Drag a theory class onto a blank cell to move it. Green cells are free; amber cells have a teacher or room conflict.
+        </p>
+      )}
 
       <div className="rounded-xl overflow-hidden border bg-card shadow-sm">
         <div className="overflow-auto">
@@ -371,7 +428,40 @@ export function RoutineView({
                           }
                         }
 
-                        return <td key={p.id} className="p-1.5" />;
+                        const key = dropKey(d.name, p.id);
+                        const target = dropTargets.get(key);
+                        if (!target) return <td key={p.id} className="p-1.5" />;
+                        const free = target.conflicts.length === 0;
+                        return (
+                          <td
+                            key={p.id}
+                            className="p-1.5"
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              if (hoverCell !== key) setHoverCell(key);
+                            }}
+                            onDragLeave={(e) => {
+                              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverCell(null);
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              dropOn(target);
+                            }}
+                          >
+                            <div
+                              className={cn(
+                                "flex h-full min-h-20 items-center justify-center rounded-lg border-2 border-dashed p-1 text-center text-[11px] font-semibold",
+                                free
+                                  ? "border-emerald-400 bg-emerald-50 text-emerald-700"
+                                  : "border-amber-400 bg-amber-50 text-amber-800",
+                                hoverCell === key && (free ? "border-solid bg-emerald-200" : "border-solid bg-amber-200"),
+                              )}
+                            >
+                              {hoverCell === key ? "Drop here" : free ? "Free" : "Conflict"}
+                            </div>
+                          </td>
+                        );
                       }
 
                       const maxColSpan = Math.max(1, ...starting.map(s =>
@@ -397,6 +487,9 @@ export function RoutineView({
                                 large={!isExtended}
                                 swapMode={swapMode || classSwapMode}
                                 swapKind={classSwapMode ? "class" : "room"}
+                                dragging={dragSlot?.id === s.id}
+                                onDragStart={canDrag && isMovable(data, s) ? () => setDragSlot(s) : undefined}
+                                onDragEnd={endDrag}
                                 onSwap={
                                   classSwapMode && !s.lab_section_id && s.section_id
                                     ? () => setClassSwapTarget(s)
@@ -684,6 +777,9 @@ function RoutineCell({
   swapMode,
   swapKind = "room",
   onSwap,
+  dragging,
+  onDragStart,
+  onDragEnd,
 }: {
   slot: ClassSlot;
   large?: boolean;
@@ -692,6 +788,10 @@ function RoutineCell({
   /** Which swap the overlay button starts — room exchange or full class (time) swap. */
   swapKind?: "room" | "class";
   onSwap?: () => void;
+  dragging?: boolean;
+  /** Present only when this class may be dragged to a blank cell. */
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }) {
   const data = useStore();
   const course = data.courses.find((c) => c.id === slot.course_id);
@@ -774,7 +874,20 @@ function RoutineCell({
   return (
     <div
       onClick={onEdit}
+      draggable={!!onDragStart}
+      onDragStart={
+        onDragStart &&
+        ((e) => {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", course.code);
+          // Chrome cancels a drag if the page changes during dragstart itself.
+          setTimeout(onDragStart, 0);
+        })
+      }
+      onDragEnd={onDragStart && onDragEnd}
       className={cn(
+        onDragStart && "active:cursor-grabbing",
+        dragging && "opacity-40",
         "rounded-lg border bg-background transition-all border-border/60 h-full flex flex-col relative",
         "shadow-[0_2px_6px_-1px_rgba(0,0,0,0.1),0_1px_3px_-1px_rgba(0,0,0,0.06)]",
         "hover:shadow-[0_4px_14px_-2px_rgba(0,0,0,0.15)] hover:-translate-y-px z-[1] hover:z-[2]",

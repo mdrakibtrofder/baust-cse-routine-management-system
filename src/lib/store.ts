@@ -110,6 +110,8 @@ interface StoreState extends AppData {
   deleteClassSlot: (id: string) => Promise<void>;
   deleteClassSlotsForCourseSection: (course_id: string, section_id: string) => Promise<void>;
   batchReplaceClassSlots: (course_id: string, section_id: string, slots: Array<{ day: string; start: string; end: string; room_id: string; week: string }>, force?: boolean) => Promise<void>;
+  /** Put one theory class at another day/time, keeping its room and teachers. */
+  moveClassSlot: (id: string, to: { day: string; start: string; end: string }, force?: boolean) => Promise<ClassSlot>;
   /** Exchange the day/time of two class slots atomically (each keeps its own
    *  course, room, teachers and week pattern). `force` writes through conflicts. */
   swapClassSlots: (slot_a_id: string, slot_b_id: string, force?: boolean) => Promise<ClassSlot[]>;
@@ -123,7 +125,8 @@ interface StoreState extends AppData {
   deleteRoomUnavailability: (id: string) => Promise<void>;
 
   // priority classes
-  addPriorityClass: (p: Omit<PriorityClass, "id">) => Promise<void>;
+  /** Saves the same rule once for each of `section_ids`. */
+  addPriorityClasses: (p: Omit<PriorityClass, "id" | "section_id">, section_ids: string[]) => Promise<void>;
   updatePriorityClass: (id: string, p: Partial<PriorityClass>) => Promise<PriorityClass>;
   deletePriorityClass: (id: string) => Promise<void>;
 
@@ -774,6 +777,11 @@ export const useStore = create<StoreState>((set, get) => ({
     });
     return res.slots;
   },
+  moveClassSlot: async (id, to, force = false) => {
+    const res = await api.post<ClassSlot>(`/class-slots/${id}/move`, { ...to, force });
+    set((s) => ({ class_slots: s.class_slots.map((x) => (x.id === id ? res : x)) }));
+    return res;
+  },
   deleteClassSlot: async (id) => {
     try {
       await api.delete(`/class-slots/${id}`);
@@ -935,10 +943,10 @@ export const useStore = create<StoreState>((set, get) => ({
     } catch (err: any) { set({ error: err.message }); }
   },
 
-  addPriorityClass: async (p) => {
+  addPriorityClasses: async (p, section_ids) => {
     try {
-      const res = await api.post<PriorityClass>('/priority-classes', p);
-      set((s) => ({ priority_classes: [...s.priority_classes, res] }));
+      const res = await api.post<PriorityClass[]>('/priority-classes/batch', { ...p, section_ids });
+      set((s) => ({ priority_classes: [...s.priority_classes, ...res] }));
     } catch (err: any) {
       set({ error: err.message });
       throw err;
