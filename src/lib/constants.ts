@@ -26,3 +26,7 @@ export const CT_RESCHEDULE_EXTRA_DAY = "THU";
  *  A workflow guard against accidental regeneration, not a security control —
  *  it is checked in the browser and is visible to anyone reading the bundle. */
 export const CT_UNLOCK_PASSWORD = "BAUST_FAMILY";
+
+/** A section or teacher with more class hours than this in one day is flagged in
+ *  Routine Insights. One theory period counts as one hour, a sessional as three. */
+export const MAX_CLASS_HOURS_PER_DAY = 6;

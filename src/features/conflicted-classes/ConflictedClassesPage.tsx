@@ -1,12 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, MapPin } from "lucide-react";
+import { AlertTriangle, Lightbulb, MapPin } from "lucide-react";
 import { cn, compareDayAndTime, fmtRange12, tagColorClasses } from "@/lib/utils";
 import type { Course, Section, Department, ClassSlot } from "@/lib/types";
 import { HOME_DEPT_SHORT_NAME } from "@/lib/constants";
-import { checkConflicts, type Conflict } from "@/lib/conflicts";
+import type { Conflict } from "@/lib/conflicts";
+import { currentConflicts } from "@/lib/placement";
+import { Button } from "@/components/ui/button";
+import { SuggestFixDialog } from "./SuggestFixDialog";
 
 const TERM_ORDER = ["I", "II"];
 
@@ -28,10 +31,6 @@ export function ConflictedClassesPage() {
 
   // Find slots that have conflicts
   const conflictedSlots = useMemo(() => {
-    const csts = data.course_section_teachers.filter(
-      (c) => c.semester_id === data.active_semester_id
-    );
-
     const results: { slot: ClassSlot; course: Course; section: Section | null; conflicts: Conflict[] }[] = [];
 
     for (const slot of semesterSlots) {
@@ -42,28 +41,8 @@ export function ConflictedClassesPage() {
         ? data.sections.find((s) => s.id === slot.section_id) ?? null
         : null;
 
-      // Find teachers assigned to this course-section
-      const cst = csts.find(
-        (x) => x.course_id === slot.course_id && x.section_id === slot.section_id
-      );
-      const teacherIds = cst?.teacher_ids ?? [];
-
-      if (!section) continue;
-
-      const conflicts = checkConflicts({
-        data,
-        course,
-        section,
-        teacherIds,
-        candidate: {
-          day: slot.day,
-          start: slot.start,
-          end: slot.end,
-          room_id: slot.room_id,
-          week: slot.week,
-        },
-        ignoreSlotId: slot.id,
-      });
+      // Regular classes and lab groups alike.
+      const conflicts = currentConflicts(data, slot);
 
       if (conflicts.length > 0) {
         results.push({ slot, course, section, conflicts });
@@ -226,6 +205,7 @@ function LevelTermBlock({ level, term, department, entries }: any) {
 
 function CourseRow({ entry }: { entry: any }) {
   const data = useStore();
+  const [solving, setSolving] = useState<(ClassSlot & { conflicts: Conflict[] }) | null>(null);
 
   return (
     <tr className="border-b hover:bg-muted/30">
@@ -237,7 +217,7 @@ function CourseRow({ entry }: { entry: any }) {
         {entry.section ? (
           <span className="font-medium">Section {entry.section.name}</span>
         ) : entry.labSection ? (
-          <span className="font-medium text-purple-700">{entry.labSection.label}</span>
+          <span className="font-medium text-purple-700">Lab {entry.labSection.label}</span>
         ) : null}
       </td>
       <td className="px-3 py-2 align-top">
@@ -260,6 +240,16 @@ function CourseRow({ entry }: { entry: any }) {
                       #{slot.week}
                     </Badge>
                   )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-6 px-2 text-xs"
+                    disabled={slot.locked}
+                    title={slot.locked ? "This class is locked. Unlock it to change it." : undefined}
+                    onClick={() => setSolving(slot)}
+                  >
+                    <Lightbulb className="h-3 w-3 mr-1" /> {slot.locked ? "Locked" : "Suggestions"}
+                  </Button>
                 </div>
                 <div className="pl-5 space-y-0.5">
                   {slot.conflicts.map((c: Conflict, i: number) => (
@@ -273,6 +263,9 @@ function CourseRow({ entry }: { entry: any }) {
             );
           })}
         </div>
+        {solving && (
+          <SuggestFixDialog slot={solving} conflicts={solving.conflicts} onClose={() => setSolving(null)} />
+        )}
       </td>
     </tr>
   );

@@ -455,7 +455,7 @@ export const COURSE_TYPE_INFO: Record<
   },
 };
 
-export type ActivityAction = "CREATE" | "UPDATE" | "DELETE" | "MOVE" | "SWAP" | "COPY" | "GENERATE";
+export type ActivityAction = "CREATE" | "UPDATE" | "DELETE" | "MOVE" | "SWAP" | "COUPLE" | "COPY" | "GENERATE";
 
 /** One line of the activity log, already written out as text by the backend. */
 export interface ActivityLog {

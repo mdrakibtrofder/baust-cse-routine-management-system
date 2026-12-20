@@ -22,6 +22,7 @@ import {
   ShieldCheck,
   History,
   ScrollText,
+  ChartNoAxesColumn,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -48,6 +49,15 @@ const nav = [
       { to: "/ct-schedule/reschedule", label: "Reschedule CT" },
     ],
   },
+  {
+    label: "Routine Insights",
+    icon: ChartNoAxesColumn,
+    sub: [
+      { to: "/insights/sections", label: "Section Gaps & Load" },
+      { to: "/insights/teachers", label: "Teacher Gaps & Load" },
+      { to: "/insights/rooms", label: "Empty Rooms" },
+    ],
+  },
   { to: "/mapping", label: "Room & Time Mapping", icon: Boxes },
   { to: "/availability", label: "Teacher Availability", icon: UserSearch },
   { to: "/reports", label: "Reports", icon: BarChart3 },
@@ -65,7 +75,10 @@ const nav = [
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const loc = useLocation();
   const init = useStore((s) => s.init);
-  const [openSub, setOpenSub] = useState<string | null>("CT Schedule");
+  const [openSub, setOpenSub] = useState<string | null>(
+    // The layout remounts on navigation, so open the group holding the current page.
+    () => nav.find((n) => "sub" in n && n.sub.some((x) => loc.pathname.startsWith(x.to)))?.label ?? "CT Schedule",
+  );
   const [collapsed, setCollapsed] = useState(false);
 
   const isLoading = useStore((s) => s.isLoading);

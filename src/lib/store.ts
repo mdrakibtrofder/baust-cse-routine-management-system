@@ -110,8 +110,14 @@ interface StoreState extends AppData {
   deleteClassSlot: (id: string) => Promise<void>;
   deleteClassSlotsForCourseSection: (course_id: string, section_id: string) => Promise<void>;
   batchReplaceClassSlots: (course_id: string, section_id: string, slots: Array<{ day: string; start: string; end: string; room_id: string; week: string }>, force?: boolean) => Promise<void>;
-  /** Put one class at another day/time, keeping its room and teachers. */
-  moveClassSlot: (id: string, to: { day: string; start: string; end: string }, force?: boolean) => Promise<ClassSlot>;
+  /** Put one class at another day/time, and optionally another room or week pattern. */
+  moveClassSlot: (
+    id: string,
+    to: { day: string; start: string; end: string; room_id?: string; week?: ClassSlot["week"] },
+    force?: boolean,
+  ) => Promise<ClassSlot>;
+  /** Bring a 0.75 credit lab to the anchor's day and time in the opposite week. */
+  coupleClassSlots: (anchor_id: string, partner_id: string, opts?: { keep_room?: boolean; force?: boolean }) => Promise<void>;
   /** Exchange the day/time of two class slots atomically (each keeps its own
    *  course, room, teachers and week pattern). `force` writes through conflicts. */
   swapClassSlots: (slot_a_id: string, slot_b_id: string, force?: boolean) => Promise<ClassSlot[]>;
@@ -140,6 +146,15 @@ interface StoreState extends AppData {
   stopRoutineGeneration: () => Promise<void>;
   getRoutineGenerationStatus: () => Promise<any>;
 }
+
+/** Store update after classes changed place. The assignment is sent back only when
+ *  its per-class teacher order had to follow the move. */
+const withMovedSlots = (s: AppData, slots: ClassSlot[], assignment: CourseSectionTeacher | null): Partial<AppData> => ({
+  class_slots: s.class_slots.map((x) => slots.find((u) => u.id === x.id) ?? x),
+  ...(assignment && {
+    course_section_teachers: s.course_section_teachers.map((x) => (x.id === assignment.id ? { ...x, ...assignment } : x)),
+  }),
+});
 
 const safeNum = (v: any) => {
   const n = Number(v);
@@ -782,14 +797,15 @@ export const useStore = create<StoreState>((set, get) => ({
       `/class-slots/${id}/move`,
       { ...to, force },
     );
-    set((s) => ({
-      class_slots: s.class_slots.map((x) => (x.id === id ? slot : x)),
-      // Sent back only when the per-class teacher order had to follow the move.
-      ...(assignment && {
-        course_section_teachers: s.course_section_teachers.map((x) => (x.id === assignment.id ? { ...x, ...assignment } : x)),
-      }),
-    }));
+    set((s) => withMovedSlots(s, [slot], assignment));
     return slot;
+  },
+  coupleClassSlots: async (anchor_id, partner_id, opts = {}) => {
+    const { slots, assignment } = await api.post<{ slots: ClassSlot[]; assignment: CourseSectionTeacher | null }>(
+      '/class-slots/couple',
+      { anchor_id, partner_id, ...opts },
+    );
+    set((s) => withMovedSlots(s, slots, assignment));
   },
   deleteClassSlot: async (id) => {
     try {

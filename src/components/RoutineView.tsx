@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { cn, compareTimeValues, fmtTime12, fmtRange12, sortDays, fmtDayTitle } from "@/lib/utils";
-import { BookOpen, MapPin, Coffee, FlaskConical, FileSpreadsheet, FileText, FileType, FileJson, Image as ImageIcon, Eye, Users, Ban, Archive, Repeat2, ArrowLeftRight, Move } from "lucide-react";
+import { BookOpen, MapPin, Coffee, FlaskConical, FileSpreadsheet, FileText, FileType, FileJson, Image as ImageIcon, Eye, Users, Ban, Archive, Repeat2, ArrowLeftRight, Move, Link2 } from "lucide-react";
 import { COURSE_TYPE_INFO, type ClassSlot, type Section } from "@/lib/types";
 import { timesOverlap } from "@/lib/conflicts";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ClassScheduleModal } from "@/features/course-load/ClassScheduleModal";
 import { SwapRoomModal } from "@/components/SwapRoomModal";
 import { SwapClassModal } from "@/components/SwapClassModal";
+import { CoupleLabModal } from "@/components/CoupleLabModal";
+import { couplePartners, isCoupleable } from "@/lib/couples";
 import { candidateSectionsForCourse } from "@/lib/course-sections";
 import { filterScopeSlots } from "@/lib/routine-scope";
 import { dropKey, findDropTargets, isMovable, type DropTarget } from "@/lib/class-move";
@@ -71,6 +73,9 @@ export function RoutineView({
    *  of THIS section's routine trade day/time (with their course, teacher and room). */
   const [classSwapMode, setClassSwapMode] = useState(false);
   const [classSwapTarget, setClassSwapTarget] = useState<ClassSlot | null>(null);
+  /** Couple mode: 0.75 credit labs offer a partner for their other week. */
+  const [coupleMode, setCoupleMode] = useState(false);
+  const [coupleTarget, setCoupleTarget] = useState<ClassSlot | null>(null);
   const [swapModeInternal, setSwapModeInternal] = useState(false);
   const [swapTargetInternal, setSwapTargetInternal] = useState<ClassSlot | null>(null);
 
@@ -168,7 +173,7 @@ export function RoutineView({
 
   const confirm = useConfirm();
   const [hoverCell, setHoverCell] = useState<string | null>(null);
-  const canDrag = scope.kind !== "all" && !swapMode && !classSwapMode;
+  const canDrag = scope.kind !== "all" && !swapMode && !classSwapMode && !coupleMode;
   const dropTargets = useMemo(
     () => (dragSlot ? findDropTargets(data, dragSlot, theoryPeriods, isBreak, slots) : new Map<string, DropTarget>()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -256,6 +261,8 @@ export function RoutineView({
               onClick={() => {
                 setSwapMode(!swapMode);
                 setSwapTarget(null);
+                setClassSwapMode(false);
+                setCoupleMode(false);
               }}
             >
               <Repeat2 className="h-3.5 w-3.5 mr-1" />
@@ -279,10 +286,35 @@ export function RoutineView({
                 setClassSwapTarget(null);
                 setSwapMode(false);
                 setSwapTarget(null);
+                setCoupleMode(false);
               }}
             >
               <ArrowLeftRight className="h-3.5 w-3.5 mr-1" />
               {classSwapMode ? "Hide Class Swap" : "Swap Class"}
+            </Button>
+          )}
+          {/* Couple — pair 0.75 credit labs that run in alternate weeks */}
+          {scope.kind !== "all" && (
+            <Button
+              size="sm"
+              variant="outline"
+              className={cn(
+                "h-7 text-xs font-semibold",
+                coupleMode
+                  ? "bg-fuchsia-700 border-fuchsia-700 text-white hover:bg-fuchsia-800 hover:text-white"
+                  : "border-fuchsia-300 text-fuchsia-700 hover:bg-fuchsia-50",
+              )}
+              aria-pressed={coupleMode}
+              title="Pair 0.75 credit labs that run in odd and even weeks"
+              onClick={() => {
+                setCoupleMode((v) => !v);
+                setSwapMode(false);
+                setSwapTarget(null);
+                setClassSwapMode(false);
+              }}
+            >
+              <Link2 className="h-3.5 w-3.5 mr-1" />
+              {coupleMode ? "Hide Couple" : "Couple 0.75 Lab"}
             </Button>
           )}
           <Button size="sm" variant="outline" className="h-7 text-xs bg-primary/5 border-primary/20 text-primary hover:bg-primary/10"
@@ -317,6 +349,15 @@ export function RoutineView({
           </Button>
         </div>
       </div>
+
+      {coupleMode && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Link2 className="h-3.5 w-3.5 shrink-0" />
+          {slots.some((s) => isCoupleable(data, s))
+            ? "Click a 0.75 credit lab to see which labs can share its time in the opposite week."
+            : "This routine has no 0.75 credit lab."}
+        </p>
+      )}
 
       {canDrag && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -475,6 +516,15 @@ export function RoutineView({
                                 dragging={dragSlot?.id === s.id}
                                 onDragStart={canDrag && isMovable(s) ? () => setDragSlot(s) : undefined}
                                 onDragEnd={endDrag}
+                                couple={
+                                  coupleMode
+                                    ? !isCoupleable(data, s)
+                                      ? "none"
+                                      : couplePartners(data, s).length > 0
+                                        ? "coupled"
+                                        : "single"
+                                    : undefined
+                                }
                                 onSwap={
                                   classSwapMode && !s.lab_section_id && s.section_id
                                     ? () => setClassSwapTarget(s)
@@ -483,7 +533,11 @@ export function RoutineView({
                                       : undefined
                                 }
                                 onEdit={
-                                  swapMode || classSwapMode
+                                  coupleMode
+                                    ? isCoupleable(data, s)
+                                      ? () => setCoupleTarget(s)
+                                      : undefined
+                                    : swapMode || classSwapMode
                                     ? undefined
                                     : () =>
                                         setEditTarget(
@@ -566,6 +620,8 @@ export function RoutineView({
           onClose={() => setClassSwapTarget(null)}
         />
       )}
+
+      {coupleTarget && <CoupleLabModal slot={coupleTarget} onClose={() => setCoupleTarget(null)} />}
 
       <Dialog open={showPreview} onOpenChange={setShowPreview}>
         <DialogContent className="max-w-[95vw] max-h-[95vh] overflow-y-auto p-0">
@@ -816,6 +872,7 @@ function RoutineCell({
   dragging,
   onDragStart,
   onDragEnd,
+  couple,
 }: {
   slot: ClassSlot;
   large?: boolean;
@@ -828,6 +885,8 @@ function RoutineCell({
   /** Present only when this class may be dragged to a blank cell. */
   onDragStart?: () => void;
   onDragEnd?: () => void;
+  /** In couple mode: whether this lab has a partner, needs one, or cannot have one. */
+  couple?: "none" | "single" | "coupled";
 }) {
   const data = useStore();
   const course = data.courses.find((c) => c.id === slot.course_id);
@@ -924,6 +983,9 @@ function RoutineCell({
       className={cn(
         onDragStart && "active:cursor-grabbing",
         dragging && "opacity-40",
+        couple === "none" && "opacity-40",
+        couple === "single" && "ring-2 ring-fuchsia-500",
+        couple === "coupled" && "ring-2 ring-emerald-500",
         "rounded-lg border bg-background transition-all border-border/60 h-full flex flex-col relative",
         "shadow-[0_2px_6px_-1px_rgba(0,0,0,0.1),0_1px_3px_-1px_rgba(0,0,0,0.06)]",
         "hover:shadow-[0_4px_14px_-2px_rgba(0,0,0,0.15)] hover:-translate-y-px z-[1] hover:z-[2]",
@@ -952,6 +1014,17 @@ function RoutineCell({
             ? <ArrowLeftRight className={large ? "h-3.5 w-3.5" : "h-3 w-3"} />
             : <Repeat2 className={large ? "h-3.5 w-3.5" : "h-3 w-3"} />}
         </button>
+      )}
+      {(couple === "single" || couple === "coupled") && (
+        <div
+          className={cn(
+            "flex items-center gap-1 text-[11px] font-semibold",
+            couple === "single" ? "text-fuchsia-700" : "text-emerald-700",
+          )}
+        >
+          <Link2 className="h-3.5 w-3.5" />
+          {couple === "single" ? "Needs a couple" : "Coupled"}
+        </div>
       )}
       {/* Course code + teacher badges */}
       <div className="flex items-start justify-between gap-1.5">

@@ -27,6 +27,9 @@ import { Route as ConflictedClassesRouteImport } from './routes/conflicted-class
 import { Route as AvailabilityRouteImport } from './routes/availability'
 import { Route as ActivityLogRouteImport } from './routes/activity-log'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as InsightsTeachersRouteImport } from './routes/insights.teachers'
+import { Route as InsightsSectionsRouteImport } from './routes/insights.sections'
+import { Route as InsightsRoomsRouteImport } from './routes/insights.rooms'
 import { Route as CtScheduleViewRouteImport } from './routes/ct-schedule.view'
 import { Route as CtScheduleTeachersRouteImport } from './routes/ct-schedule.teachers'
 import { Route as CtScheduleTableRouteImport } from './routes/ct-schedule.table'
@@ -125,6 +128,21 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InsightsTeachersRoute = InsightsTeachersRouteImport.update({
+  id: '/insights/teachers',
+  path: '/insights/teachers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InsightsSectionsRoute = InsightsSectionsRouteImport.update({
+  id: '/insights/sections',
+  path: '/insights/sections',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InsightsRoomsRoute = InsightsRoomsRouteImport.update({
+  id: '/insights/rooms',
+  path: '/insights/rooms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CtScheduleViewRoute = CtScheduleViewRouteImport.update({
   id: '/ct-schedule/view',
   path: '/ct-schedule/view',
@@ -187,6 +205,9 @@ export interface FileRoutesByFullPath {
   '/ct-schedule/table': typeof CtScheduleTableRoute
   '/ct-schedule/teachers': typeof CtScheduleTeachersRoute
   '/ct-schedule/view': typeof CtScheduleViewRoute
+  '/insights/rooms': typeof InsightsRoomsRoute
+  '/insights/sections': typeof InsightsSectionsRoute
+  '/insights/teachers': typeof InsightsTeachersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -214,6 +235,9 @@ export interface FileRoutesByTo {
   '/ct-schedule/table': typeof CtScheduleTableRoute
   '/ct-schedule/teachers': typeof CtScheduleTeachersRoute
   '/ct-schedule/view': typeof CtScheduleViewRoute
+  '/insights/rooms': typeof InsightsRoomsRoute
+  '/insights/sections': typeof InsightsSectionsRoute
+  '/insights/teachers': typeof InsightsTeachersRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -242,6 +266,9 @@ export interface FileRoutesById {
   '/ct-schedule/table': typeof CtScheduleTableRoute
   '/ct-schedule/teachers': typeof CtScheduleTeachersRoute
   '/ct-schedule/view': typeof CtScheduleViewRoute
+  '/insights/rooms': typeof InsightsRoomsRoute
+  '/insights/sections': typeof InsightsSectionsRoute
+  '/insights/teachers': typeof InsightsTeachersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -271,6 +298,9 @@ export interface FileRouteTypes {
     | '/ct-schedule/table'
     | '/ct-schedule/teachers'
     | '/ct-schedule/view'
+    | '/insights/rooms'
+    | '/insights/sections'
+    | '/insights/teachers'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -298,6 +328,9 @@ export interface FileRouteTypes {
     | '/ct-schedule/table'
     | '/ct-schedule/teachers'
     | '/ct-schedule/view'
+    | '/insights/rooms'
+    | '/insights/sections'
+    | '/insights/teachers'
   id:
     | '__root__'
     | '/'
@@ -325,6 +358,9 @@ export interface FileRouteTypes {
     | '/ct-schedule/table'
     | '/ct-schedule/teachers'
     | '/ct-schedule/view'
+    | '/insights/rooms'
+    | '/insights/sections'
+    | '/insights/teachers'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -353,6 +389,9 @@ export interface RootRouteChildren {
   CtScheduleTableRoute: typeof CtScheduleTableRoute
   CtScheduleTeachersRoute: typeof CtScheduleTeachersRoute
   CtScheduleViewRoute: typeof CtScheduleViewRoute
+  InsightsRoomsRoute: typeof InsightsRoomsRoute
+  InsightsSectionsRoute: typeof InsightsSectionsRoute
+  InsightsTeachersRoute: typeof InsightsTeachersRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -483,6 +522,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/insights/teachers': {
+      id: '/insights/teachers'
+      path: '/insights/teachers'
+      fullPath: '/insights/teachers'
+      preLoaderRoute: typeof InsightsTeachersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/insights/sections': {
+      id: '/insights/sections'
+      path: '/insights/sections'
+      fullPath: '/insights/sections'
+      preLoaderRoute: typeof InsightsSectionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/insights/rooms': {
+      id: '/insights/rooms'
+      path: '/insights/rooms'
+      fullPath: '/insights/rooms'
+      preLoaderRoute: typeof InsightsRoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/ct-schedule/view': {
       id: '/ct-schedule/view'
       path: '/ct-schedule/view'
@@ -561,6 +621,9 @@ const rootRouteChildren: RootRouteChildren = {
   CtScheduleTableRoute: CtScheduleTableRoute,
   CtScheduleTeachersRoute: CtScheduleTeachersRoute,
   CtScheduleViewRoute: CtScheduleViewRoute,
+  InsightsRoomsRoute: InsightsRoomsRoute,
+  InsightsSectionsRoute: InsightsSectionsRoute,
+  InsightsTeachersRoute: InsightsTeachersRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
