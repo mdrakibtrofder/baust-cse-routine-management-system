@@ -483,3 +483,20 @@ export interface ActivityLogFacets {
   versions: { version: number; entries: number; generated_at: string | null }[];
   entities: string[];
 }
+
+/** A semester's most recent routine generation. STOPPED and FAILED runs were
+ *  rolled back, so they have no version. */
+export interface GenerationRun {
+  status: "COMPLETED" | "STOPPED" | "FAILED";
+  version: number | null;
+  actor: string;
+  started_at: string;
+  finished_at: string;
+  total: number;
+  placed: number;
+  failed: number;
+  resolved: number;
+  locked_kept: number;
+  problems: string[];
+  logs: string[];
+}

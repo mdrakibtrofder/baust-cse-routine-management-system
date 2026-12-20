@@ -108,6 +108,10 @@ export function RoutineView({
 
   const isBreakPeriod = (p: { name: string; is_break?: boolean }) => p.is_break || /break/i.test(p.name);
 
+  /** Class being dragged to a blank cell. */
+  const [dragSlot, setDragSlot] = useState<ClassSlot | null>(null);
+  const dragging = dragSlot !== null;
+
   const theoryPeriods = useMemo(() => {
     // 14:30 = 2:30 PM is the boundary; default view only shows periods before this
     const EXTENDED_CUTOFF = "14:30";
@@ -125,7 +129,8 @@ export function RoutineView({
     const semesterSlots = data.class_slots.filter(s => s.semester_id === data.active_semester_id);
     const hasExtendedSlots = semesterSlots.some(s => compareTimeValues(s.start, EXTENDED_CUTOFF) >= 0);
 
-    const extendedConfigured = hasExtendedSlots
+    // While dragging they are always shown: the afternoon may be where the class goes.
+    const extendedConfigured = hasExtendedSlots || dragging
       ? configured.filter(p => compareTimeValues(p.start, EXTENDED_CUTOFF) >= 0)
       : [];
     const allPeriods = [...defaultPeriods, ...extendedConfigured];
@@ -148,9 +153,9 @@ export function RoutineView({
     // a column if nothing already covers their time range, morning or afternoon.
     for (const u of unavailabilityEntries) synthesizeFor(u.start, u.end, false);
 
-    if (synthetic.length === 0 && !hasExtendedSlots) return defaultPeriods;
+    if (synthetic.length === 0 && extendedConfigured.length === 0) return defaultPeriods;
     return [...allPeriods, ...synthetic].sort((a, b) => compareTimeValues(a.start, b.start));
-  }, [data.periods, data.class_slots, data.active_semester_id, unavailabilityEntries, data.app_settings.show_break_column]);
+  }, [data.periods, data.class_slots, data.active_semester_id, unavailabilityEntries, data.app_settings.show_break_column, dragging]);
 
   const days = useMemo(() => sortDays(data.days), [data.days]);
 
@@ -162,14 +167,12 @@ export function RoutineView({
   };
 
   const confirm = useConfirm();
-  /** Theory class being dragged to a blank cell — section routine only. */
-  const [dragSlot, setDragSlot] = useState<ClassSlot | null>(null);
   const [hoverCell, setHoverCell] = useState<string | null>(null);
-  const canDrag = scope.kind === "section" && !swapMode && !classSwapMode;
+  const canDrag = scope.kind !== "all" && !swapMode && !classSwapMode;
   const dropTargets = useMemo(
-    () => (dragSlot ? findDropTargets(data, dragSlot, theoryPeriods, isBreak) : new Map<string, DropTarget>()),
+    () => (dragSlot ? findDropTargets(data, dragSlot, theoryPeriods, isBreak, slots) : new Map<string, DropTarget>()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dragSlot, theoryPeriods, data.class_slots],
+    [dragSlot, theoryPeriods, slots],
   );
 
   const endDrag = () => {
@@ -189,10 +192,10 @@ export function RoutineView({
         title: `Move ${code} to ${place}?`,
         description: (
           <span className="block space-y-2">
-            <span className="block">This place is blank for the section, but it causes a conflict:</span>
+            <span className="block">This place is blank here, but the move causes a conflict:</span>
             {target.conflicts.map((c, i) => (
               <span key={i} className="block rounded border border-amber-200 bg-amber-50 px-2 py-1 text-amber-900">
-                {c.message}
+                {c}
               </span>
             ))}
           </span>
@@ -318,7 +321,7 @@ export function RoutineView({
       {canDrag && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Move className="h-3.5 w-3.5 shrink-0" />
-          Drag a theory class onto a blank cell to move it. Green cells are free; amber cells have a teacher or room conflict.
+          Drag a class onto a blank cell to move it. Sessional classes fit only the sessional time slots. Green is free, amber has a conflict, red means the section already has a class.
         </p>
       )}
 
@@ -394,6 +397,21 @@ export function RoutineView({
                         const spanning = cellSlots.find((s) => s.start < p.start);
                         if (spanning) return null;
 
+                        const key = dropKey(d.name, p.id);
+                        const target = dropTargets.get(key);
+                        if (target) {
+                          skipCount = target.span - 1;
+                          return (
+                            <DropCell
+                              key={p.id}
+                              target={target}
+                              hovered={hoverCell === key}
+                              onHover={(over) => setHoverCell(over ? key : null)}
+                              onDrop={() => dropOn(target)}
+                            />
+                          );
+                        }
+
                         if (showUnavailability && unavailabilityEntries.length > 0) {
                           const cellUnavail = unavailabilityEntries.filter(
                             (u) => u.day === d.name && timesOverlap(u.start, u.end, p.start, p.end),
@@ -428,40 +446,7 @@ export function RoutineView({
                           }
                         }
 
-                        const key = dropKey(d.name, p.id);
-                        const target = dropTargets.get(key);
-                        if (!target) return <td key={p.id} className="p-1.5" />;
-                        const free = target.conflicts.length === 0;
-                        return (
-                          <td
-                            key={p.id}
-                            className="p-1.5"
-                            onDragOver={(e) => {
-                              e.preventDefault();
-                              e.dataTransfer.dropEffect = "move";
-                              if (hoverCell !== key) setHoverCell(key);
-                            }}
-                            onDragLeave={(e) => {
-                              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHoverCell(null);
-                            }}
-                            onDrop={(e) => {
-                              e.preventDefault();
-                              dropOn(target);
-                            }}
-                          >
-                            <div
-                              className={cn(
-                                "flex h-full min-h-20 items-center justify-center rounded-lg border-2 border-dashed p-1 text-center text-[11px] font-semibold",
-                                free
-                                  ? "border-emerald-400 bg-emerald-50 text-emerald-700"
-                                  : "border-amber-400 bg-amber-50 text-amber-800",
-                                hoverCell === key && (free ? "border-solid bg-emerald-200" : "border-solid bg-amber-200"),
-                              )}
-                            >
-                              {hoverCell === key ? "Drop here" : free ? "Free" : "Conflict"}
-                            </div>
-                          </td>
-                        );
+                        return <td key={p.id} className="p-1.5" />;
                       }
 
                       const maxColSpan = Math.max(1, ...starting.map(s =>
@@ -488,7 +473,7 @@ export function RoutineView({
                                 swapMode={swapMode || classSwapMode}
                                 swapKind={classSwapMode ? "class" : "room"}
                                 dragging={dragSlot?.id === s.id}
-                                onDragStart={canDrag && isMovable(data, s) ? () => setDragSlot(s) : undefined}
+                                onDragStart={canDrag && isMovable(s) ? () => setDragSlot(s) : undefined}
                                 onDragEnd={endDrag}
                                 onSwap={
                                   classSwapMode && !s.lab_section_id && s.section_id
@@ -767,6 +752,57 @@ export function RoutineView({
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+/** A blank place shown while a class is dragged, coloured by what dropping does. */
+function DropCell({
+  target,
+  hovered,
+  onHover,
+  onDrop,
+}: {
+  target: DropTarget;
+  hovered: boolean;
+  onHover: (over: boolean) => void;
+  onDrop: () => void;
+}) {
+  const state = target.blockedBy ? "blocked" : target.conflicts.length > 0 ? "conflict" : "free";
+  const style = {
+    free: ["border-emerald-400 bg-emerald-50 text-emerald-700", "border-solid bg-emerald-200"],
+    conflict: ["border-amber-400 bg-amber-50 text-amber-800", "border-solid bg-amber-200"],
+    blocked: ["border-rose-300 bg-rose-50 text-rose-700", ""],
+  }[state];
+  const label = { free: "Free", conflict: "Conflict", blocked: `Section has ${target.blockedBy}` }[state];
+  const handlers =
+    state === "blocked"
+      ? {}
+      : {
+          onDragOver: (e: React.DragEvent) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (!hovered) onHover(true);
+          },
+          onDragLeave: (e: React.DragEvent) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onHover(false);
+          },
+          onDrop: (e: React.DragEvent) => {
+            e.preventDefault();
+            onDrop();
+          },
+        };
+  return (
+    <td colSpan={target.span} className="p-1.5" {...handlers}>
+      <div
+        className={cn(
+          "flex h-full min-h-20 items-center justify-center rounded-lg border-2 border-dashed p-1 text-center text-[11px] font-semibold",
+          style[0],
+          hovered && style[1],
+        )}
+      >
+        {hovered ? "Drop here" : label}
+      </div>
+    </td>
   );
 }
 

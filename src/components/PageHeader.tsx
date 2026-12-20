@@ -1,4 +1,4 @@
-import { Upload, Download, RotateCcw, Play } from "lucide-react";
+import { Upload, Download, RotateCcw, Play, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { readExcelFile } from "@/lib/excel";
@@ -90,6 +90,14 @@ export function PageHeader({
               <Download className="h-4 w-4 mr-1.5" />
               Export
             </Button>
+          )}
+          {showReset && (
+            <Link to="/generation-log">
+              <Button variant="outline" size="sm">
+                <ScrollText className="h-4 w-4 mr-1.5" />
+                Last Generation Log
+              </Button>
+            </Link>
           )}
           {showReset && (
             <Link to="/generate-routine">

@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   ShieldCheck,
   History,
+  ScrollText,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -50,6 +51,7 @@ const nav = [
   { to: "/mapping", label: "Room & Time Mapping", icon: Boxes },
   { to: "/availability", label: "Teacher Availability", icon: UserSearch },
   { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/generation-log", label: "Last Generation Log", icon: ScrollText },
   { to: "/activity-log", label: "Activity Log", icon: History },
   { to: "/teachers", label: "Teachers", icon: Users },
   { to: "/courses", label: "Courses", icon: BookOpen },

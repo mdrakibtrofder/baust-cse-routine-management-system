@@ -14,9 +14,11 @@ import {
   CheckCircle2, 
   AlertCircle,
   Terminal,
-  ArrowLeft
+  ArrowLeft,
+  ScrollText
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GenerationLogLines } from "./GenerationLogLines";
 import { toast } from "sonner";
 import { Link } from "@tanstack/react-router";
 
@@ -98,11 +100,18 @@ export function RoutineGeneratorPage() {
         title="Automated Routine Generation" 
         subtitle="Full generation process monitor"
         rightSlot={
-          <Link to="/">
-            <Button variant="outline" size="sm" className="gap-2">
-              <ArrowLeft className="h-4 w-4" /> Back to Dashboard
-            </Button>
-          </Link>
+          <>
+            <Link to="/generation-log">
+              <Button variant="outline" size="sm" className="gap-2">
+                <ScrollText className="h-4 w-4" /> Last Generation Log
+              </Button>
+            </Link>
+            <Link to="/">
+              <Button variant="outline" size="sm" className="gap-2">
+                <ArrowLeft className="h-4 w-4" /> Back to Dashboard
+              </Button>
+            </Link>
+          </>
         }
       />
       
@@ -183,16 +192,7 @@ export function RoutineGeneratorPage() {
             <div className="flex-1 bg-slate-950 rounded-xl border border-slate-800 shadow-2xl p-4 font-mono text-[11px] overflow-hidden flex flex-col">
               <ScrollArea className="flex-1 h-full" ref={scrollRef}>
                 <div className="space-y-1.5">
-                  {status?.logs?.map((log: string, i: number) => (
-                    <div key={i} className={cn(
-                      "border-l-2 pl-3 py-0.5",
-                      log.includes("FAILED") || log.includes("ERROR") || log.includes("SKIPPING") 
-                        ? "border-rose-500 text-rose-300 bg-rose-500/5" 
-                        : "border-emerald-500/50 text-emerald-300/90 hover:bg-emerald-500/5 transition-colors"
-                    )}>
-                      {log}
-                    </div>
-                  ))}
+                  <GenerationLogLines logs={status?.logs ?? []} />
                   {isIdle && <div className="text-slate-500 italic">Waiting for command to begin routine generation...</div>}
                   {isRunning && <div className="text-primary animate-pulse ml-3">▋</div>}
                 </div>

@@ -110,7 +110,7 @@ interface StoreState extends AppData {
   deleteClassSlot: (id: string) => Promise<void>;
   deleteClassSlotsForCourseSection: (course_id: string, section_id: string) => Promise<void>;
   batchReplaceClassSlots: (course_id: string, section_id: string, slots: Array<{ day: string; start: string; end: string; room_id: string; week: string }>, force?: boolean) => Promise<void>;
-  /** Put one theory class at another day/time, keeping its room and teachers. */
+  /** Put one class at another day/time, keeping its room and teachers. */
   moveClassSlot: (id: string, to: { day: string; start: string; end: string }, force?: boolean) => Promise<ClassSlot>;
   /** Exchange the day/time of two class slots atomically (each keeps its own
    *  course, room, teachers and week pattern). `force` writes through conflicts. */
@@ -778,9 +778,18 @@ export const useStore = create<StoreState>((set, get) => ({
     return res.slots;
   },
   moveClassSlot: async (id, to, force = false) => {
-    const res = await api.post<ClassSlot>(`/class-slots/${id}/move`, { ...to, force });
-    set((s) => ({ class_slots: s.class_slots.map((x) => (x.id === id ? res : x)) }));
-    return res;
+    const { slot, assignment } = await api.post<{ slot: ClassSlot; assignment: CourseSectionTeacher | null }>(
+      `/class-slots/${id}/move`,
+      { ...to, force },
+    );
+    set((s) => ({
+      class_slots: s.class_slots.map((x) => (x.id === id ? slot : x)),
+      // Sent back only when the per-class teacher order had to follow the move.
+      ...(assignment && {
+        course_section_teachers: s.course_section_teachers.map((x) => (x.id === assignment.id ? { ...x, ...assignment } : x)),
+      }),
+    }));
+    return slot;
   },
   deleteClassSlot: async (id) => {
     try {

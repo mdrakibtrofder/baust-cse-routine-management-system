@@ -19,6 +19,7 @@ import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as PriorityClassesRouteImport } from './routes/priority-classes'
 import { Route as MappingRouteImport } from './routes/mapping'
 import { Route as LockedClassesRouteImport } from './routes/locked-classes'
+import { Route as GenerationLogRouteImport } from './routes/generation-log'
 import { Route as GenerateRoutineRouteImport } from './routes/generate-routine'
 import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as CoursesRouteImport } from './routes/courses'
@@ -82,6 +83,11 @@ const MappingRoute = MappingRouteImport.update({
 const LockedClassesRoute = LockedClassesRouteImport.update({
   id: '/locked-classes',
   path: '/locked-classes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GenerationLogRoute = GenerationLogRouteImport.update({
+  id: '/generation-log',
+  path: '/generation-log',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GenerateRoutineRoute = GenerateRoutineRouteImport.update({
@@ -163,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
+  '/generation-log': typeof GenerationLogRoute
   '/locked-classes': typeof LockedClassesRoute
   '/mapping': typeof MappingRoute
   '/priority-classes': typeof PriorityClassesRoute
@@ -189,6 +196,7 @@ export interface FileRoutesByTo {
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
+  '/generation-log': typeof GenerationLogRoute
   '/locked-classes': typeof LockedClassesRoute
   '/mapping': typeof MappingRoute
   '/priority-classes': typeof PriorityClassesRoute
@@ -216,6 +224,7 @@ export interface FileRoutesById {
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
+  '/generation-log': typeof GenerationLogRoute
   '/locked-classes': typeof LockedClassesRoute
   '/mapping': typeof MappingRoute
   '/priority-classes': typeof PriorityClassesRoute
@@ -244,6 +253,7 @@ export interface FileRouteTypes {
     | '/courses'
     | '/departments'
     | '/generate-routine'
+    | '/generation-log'
     | '/locked-classes'
     | '/mapping'
     | '/priority-classes'
@@ -270,6 +280,7 @@ export interface FileRouteTypes {
     | '/courses'
     | '/departments'
     | '/generate-routine'
+    | '/generation-log'
     | '/locked-classes'
     | '/mapping'
     | '/priority-classes'
@@ -296,6 +307,7 @@ export interface FileRouteTypes {
     | '/courses'
     | '/departments'
     | '/generate-routine'
+    | '/generation-log'
     | '/locked-classes'
     | '/mapping'
     | '/priority-classes'
@@ -323,6 +335,7 @@ export interface RootRouteChildren {
   CoursesRoute: typeof CoursesRoute
   DepartmentsRoute: typeof DepartmentsRoute
   GenerateRoutineRoute: typeof GenerateRoutineRoute
+  GenerationLogRoute: typeof GenerationLogRoute
   LockedClassesRoute: typeof LockedClassesRoute
   MappingRoute: typeof MappingRoute
   PriorityClassesRoute: typeof PriorityClassesRoute
@@ -412,6 +425,13 @@ declare module '@tanstack/react-router' {
       path: '/locked-classes'
       fullPath: '/locked-classes'
       preLoaderRoute: typeof LockedClassesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/generation-log': {
+      id: '/generation-log'
+      path: '/generation-log'
+      fullPath: '/generation-log'
+      preLoaderRoute: typeof GenerationLogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/generate-routine': {
@@ -523,6 +543,7 @@ const rootRouteChildren: RootRouteChildren = {
   CoursesRoute: CoursesRoute,
   DepartmentsRoute: DepartmentsRoute,
   GenerateRoutineRoute: GenerateRoutineRoute,
+  GenerationLogRoute: GenerationLogRoute,
   LockedClassesRoute: LockedClassesRoute,
   MappingRoute: MappingRoute,
   PriorityClassesRoute: PriorityClassesRoute,
