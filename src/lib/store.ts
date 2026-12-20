@@ -218,7 +218,15 @@ export const useStore = create<StoreState>((set, get) => ({
         api.get<AppSettings>('/settings').catch(() => ({ id: "", show_break_column: true })),
       ]);
 
-      const active_semester_entity = semesters.find(s => s.is_active) || semesters[0];
+      // Preserve the semester the user is currently viewing. The layout remounts
+      // on every menu navigation and re-runs init(), so always defaulting to the
+      // DB-active semester here would undo the user's selection. Only fall back
+      // to the active semester when nothing is selected yet (or it was deleted).
+      const current_id = get().active_semester_id;
+      const active_semester_entity =
+        (current_id && semesters.find(s => s.id === current_id)) ||
+        semesters.find(s => s.is_active) ||
+        semesters[0];
       const active_semester = active_semester_entity ? active_semester_entity.id : "";
 
       // Teachers, rooms and sections are per semester — load the active one's.
