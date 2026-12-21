@@ -109,9 +109,32 @@ export function CourseRoomForm({
   const roomName = (id: string) => data.rooms.find((r) => r.id === id)?.name ?? "deleted room";
   const sectionName = (id: string) => data.sections.find((s) => s.id === id)?.name ?? "";
 
-  /** What is saved now for a course over the ticked sections. */
+  /** Sessional Time & Day rules of the ticked sections that name rooms for the course. */
+  const rulesFor = (course: Course) =>
+    data.priority_classes.filter(
+      (p) =>
+        p.semester_id === data.active_semester_id &&
+        !isRoomMapping(p) &&
+        p.course_type === "Sessional" &&
+        p.room_ids.length > 0 &&
+        sectionIds.includes(p.section_id) &&
+        (p.course_ids.length === 0 || p.course_ids.includes(course.id)),
+    );
+
+  /** What is saved now for a course over the ticked sections. A course with no
+   *  Lab Course → Room mapping shows the rooms its Time & Day rule gives it. */
   const current = (course: Course) => {
     const mine = mappings.filter((m) => m.course_ids[0] === course.id);
+    const rules = mine.length === 0 ? rulesFor(course) : [];
+    if (rules.length > 0) {
+      const rooms = [...new Set(rules.flatMap((p) => p.room_ids))];
+      const covered = new Set(rules.map((p) => p.section_id)).size === sectionIds.length;
+      const value = rooms.length === 1 && covered ? rooms[0] : undefined;
+      const note = value
+        ? null
+        : rooms.map(roomName).join(", ") + (covered ? "" : " for some sections");
+      return { value, note, fromRule: true };
+    }
     const rooms = [...new Set(mine.map((m) => m.room_ids[0]))];
     const same = rooms.length === 1 && mine.length === sectionIds.length ? rooms[0] : undefined;
     const note =
@@ -126,7 +149,7 @@ export function CourseRoomForm({
                   .join(", ")}`,
             )
             .join("; ") + (mine.length < sectionIds.length ? "; other sections have none" : "");
-    return { value: same, note };
+    return { value: same, note, fromRule: false };
   };
 
   const roomOptions = (course: Course) => {
@@ -144,35 +167,42 @@ export function CourseRoomForm({
     ];
   };
 
-  /** Rooms a sessional Time & Day rule of these sections already names for the course. */
-  const ruleRooms = (course: Course) => {
-    const ids = data.priority_classes
-      .filter(
-        (p) =>
-          p.semester_id === data.active_semester_id &&
-          !isRoomMapping(p) &&
-          p.course_type === "Sessional" &&
-          sectionIds.includes(p.section_id) &&
-          (p.course_ids.length === 0 || p.course_ids.includes(course.id)),
-      )
-      .flatMap((p) => p.room_ids);
-    return [...new Set(ids)].map(roomName).join(", ");
+  const changed = Object.keys(choices);
+
+  /** Time & Day rules that belong to this one course alone: changing the course's
+   *  room changes them, so the room stays in one place. */
+  const ownRules = (courseId: string) => {
+    const course = data.courses.find((c) => c.id === courseId);
+    if (!course || current(course).fromRule === false) return [];
+    const rules = rulesFor(course);
+    return rules.every((p) => p.course_ids.length === 1) ? rules : [];
   };
 
-  const changed = Object.keys(choices);
   const save = async () => {
     setSaving(true);
     try {
-      await data.saveCourseRooms({
-        department_id: deptId,
-        level: Number(level),
-        term,
-        section_ids: sectionIds,
-        mappings: changed.map((course_id) => ({
-          course_id,
-          room_id: choices[course_id] === NONE ? null : choices[course_id],
-        })),
-      });
+      const viaRule = changed.filter((id) => ownRules(id).length > 0);
+      const viaMapping = changed.filter((id) => !viaRule.includes(id));
+      for (const id of viaRule) {
+        const room = choices[id] === NONE ? null : choices[id];
+        for (const p of ownRules(id)) {
+          if (room) await data.updatePriorityClass(p.id, { room_ids: [room] });
+          else if (p.days.length > 0 || (p.time_slots ?? []).length > 0)
+            await data.updatePriorityClass(p.id, { room_ids: [] });
+          else await data.deletePriorityClass(p.id);
+        }
+      }
+      if (viaMapping.length > 0)
+        await data.saveCourseRooms({
+          department_id: deptId,
+          level: Number(level),
+          term,
+          section_ids: sectionIds,
+          mappings: viaMapping.map((course_id) => ({
+            course_id,
+            room_id: choices[course_id] === NONE ? null : choices[course_id],
+          })),
+        });
       toast.success(
         `Saved ${changed.length} lab room ${changed.length === 1 ? "mapping" : "mappings"}`,
       );
@@ -288,17 +318,17 @@ export function CourseRoomForm({
                     {now.note && !(c.id in choices) && (
                       <div className="text-xs text-amber-700">Now: {now.note}</div>
                     )}
-                    {ruleRooms(c) && (
-                      <div className="text-xs text-muted-foreground">
-                        Time &amp; Day rule rooms: {ruleRooms(c)}
-                      </div>
+                    {now.fromRule && !(c.id in choices) && (
+                      <div className="text-xs text-indigo-700">From Time &amp; Day rule</div>
                     )}
                   </div>
                   <Combobox
                     options={roomOptions(c)}
                     value={choices[c.id] ?? now.value ?? ""}
                     onValueChange={(v) => setChoices((prev) => ({ ...prev, [c.id]: v }))}
-                    placeholder={now.note ? "Different rooms" : "No room"}
+                    placeholder={
+                      now.note ? (now.fromRule ? now.note : "Different rooms") : "No room"
+                    }
                     searchPlaceholder="Search room…"
                     className={cn("w-full", c.id in choices && "border-primary")}
                   />
