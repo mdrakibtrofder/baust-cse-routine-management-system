@@ -286,6 +286,8 @@ export function LabCourseMappingPage() {
             <DialogTitle>Configure Priority Class Settings</DialogTitle>
             <DialogDescription>
               Lab Course → Room: pick the room each lab course of these sections is held in.
+              Optionally pick days and time slots to pin the class to that time as a Time &amp; Day
+              rule.
             </DialogDescription>
           </DialogHeader>
           {editing !== undefined && (
