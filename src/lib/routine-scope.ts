@@ -68,6 +68,8 @@ export function slotSectionIds(data: AppData, slot: ClassSlot): string[] {
 export function filterScopeSlots(data: AppData, scope: RoutineScope): ClassSlot[] {
   return data.class_slots.filter((s) => {
     if (s.semester_id !== data.active_semester_id) return false;
+    // Skipped classes are never placed on the routine.
+    if (s.skipped) return false;
     if (scope.kind === "all") return true;
     if (scope.kind === "room") return s.room_id === scope.room_id;
     if (scope.kind === "section") return slotSectionIds(data, s).includes(scope.section_id);

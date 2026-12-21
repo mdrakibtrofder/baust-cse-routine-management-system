@@ -23,6 +23,7 @@ import {
   History,
   ScrollText,
   ChartNoAxesColumn,
+  SkipForward,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -33,6 +34,7 @@ import { useStore } from "@/lib/store";
 const nav = [
   { to: "/", label: "Course Load", icon: LayoutGrid },
   { to: "/locked-classes", label: "Locked Classes", icon: Lock },
+  { to: "/skipped-classes", label: "Skipped Classes", icon: SkipForward },
   { to: "/conflicted-classes", label: "Conflicted Classes", icon: AlertTriangle },
   {
     label: "Priority Classes",

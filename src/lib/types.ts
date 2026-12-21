@@ -107,6 +107,10 @@ export interface ClassSlot {
   /** Set when this slot belongs to a lab section, not the regular section schedule */
   lab_section_id?: string | null;
   locked: boolean;
+  /** When true the routine generator skips this slot entirely every time — it
+   *  will never be placed automatically.  Mutually exclusive with `locked` and
+   *  with any Priority Class rule that covers the same course-section. */
+  skipped?: boolean;
 }
 
 /** Mapping: which teachers teach which course-section (scoped per semester) */

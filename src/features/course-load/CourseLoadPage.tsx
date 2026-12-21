@@ -3,7 +3,7 @@ import { useStore } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Calendar, AlertCircle, Check, Users, FlaskConical, GitMerge, Lock, Unlock } from "lucide-react";
+import { Calendar, AlertCircle, Check, Users, FlaskConical, GitMerge, Lock, Unlock, SkipForward } from "lucide-react";
 import { cn, compareDayAndTime, fmtRange12, tagColorClasses } from "@/lib/utils";
 import type { Course, Section, Department } from "@/lib/types";
 import { COURSE_TYPE_INFO } from "@/lib/types";
@@ -364,11 +364,18 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
               .filter((s) => s.lab_section_id === g.id)
               .sort(compareDayAndTime);
             const lockedCount = gSlots.filter(s => s.locked).length;
+            const skippedCount = gSlots.filter(s => s.skipped).length;
             const complete = gSlots.length >= maxSlotsPerLab && gSlots.every((s) => s.room_id);
             const allLocked = gSlots.length > 0 && lockedCount === gSlots.length;
             const someLocked = lockedCount > 0 && !allLocked;
+            const allSkipped = gSlots.length > 0 && skippedCount === gSlots.length;
+            const someSkipped = skippedCount > 0 && !allSkipped;
 
             const handleToggleAll = async (lock: boolean) => {
+              if (lock && gSlots.some((s) => s.skipped)) {
+                toast.error("Some slots are skipped — unskip them before locking");
+                return;
+              }
               for (const slot of gSlots) {
                 await upsertClassSlot({
                   id: slot.id,
@@ -378,6 +385,18 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
               toast.success(`All ${g.label} slots ${lock ? "locked" : "unlocked"}!`);
             };
 
+            const handleToggleSkipAll = async (skip: boolean) => {
+              const unlocked = gSlots.filter(s => !s.locked);
+              if (unlocked.length === 0) {
+                toast.error("All slots are locked — unlock before skipping");
+                return;
+              }
+              for (const slot of unlocked) {
+                await upsertClassSlot({ id: slot.id, skipped: skip });
+              }
+              toast.success(`All ${g.label} slots ${skip ? "skipped" : "unskipped"}!`);
+            };
+
             return (
               <div
                 key={g.id}
@@ -385,7 +404,9 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
                   "w-full rounded-md border px-2 py-1.5 space-y-1 transition-colors",
                   complete ? "border-success/50 bg-success/5" : "border-purple-200 bg-purple-50/40",
                   allLocked && "border-amber-500 bg-amber-50/60",
-                  someLocked && "border-amber-300 bg-amber-50/30"
+                  someLocked && "border-amber-300 bg-amber-50/30",
+                  allSkipped && "border-rose-400 bg-rose-50/60",
+                  someSkipped && !allSkipped && "border-rose-300 bg-rose-50/30",
                 )}
               >
                 <div className="flex items-center justify-between gap-1">
@@ -396,6 +417,11 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
                     {lockedCount > 0 && (
                       <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-amber-400 bg-amber-100 text-amber-800">
                         <Lock className="h-2.5 w-2.5 mr-0.5" /> {lockedCount} locked
+                      </Badge>
+                    )}
+                    {skippedCount > 0 && (
+                      <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-rose-400 bg-rose-100 text-rose-800">
+                        <SkipForward className="h-2.5 w-2.5 mr-0.5" /> {skippedCount} skipped
                       </Badge>
                     )}
                     {gSlots.length > 0 && (
@@ -409,13 +435,26 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
                         }}
                       >
                         {allLocked ? (
-                          <>
-                            <Unlock className="h-2.5 w-2.5 mr-0.5" /> Unlock all
-                          </>
+                          <><Unlock className="h-2.5 w-2.5 mr-0.5" /> Unlock all</>
                         ) : (
-                          <>
-                            <Lock className="h-2.5 w-2.5 mr-0.5" /> Lock all
-                          </>
+                          <><Lock className="h-2.5 w-2.5 mr-0.5" /> Lock all</>
+                        )}
+                      </Button>
+                    )}
+                    {gSlots.some(s => !s.locked) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-5 px-1.5 text-[9px] hover:bg-rose-50"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleSkipAll(!allSkipped);
+                        }}
+                      >
+                        {allSkipped ? (
+                          <><SkipForward className="h-2.5 w-2.5 mr-0.5" /> Unskip all</>
+                        ) : (
+                          <><SkipForward className="h-2.5 w-2.5 mr-0.5" /> Skip all</>
                         )}
                       </Button>
                     )}
@@ -451,6 +490,7 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
                       return (
                         <div key={slot.id} className="flex items-center gap-1.5 font-mono text-[10px]">
                           {slot.locked && <Lock className="h-2.5 w-2.5 text-amber-600" />}
+                          {slot.skipped && <SkipForward className="h-2.5 w-2.5 text-rose-500" />}
                           <span className="font-semibold">{slot.day}</span>
                           <span>{fmtRange12(slot.start, slot.end)}</span>
                           {room ? <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5">{room.name}</Badge> :
@@ -486,8 +526,11 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
     .filter(s => s.semester_id === data.active_semester_id && s.course_id === course.id && s.section_id === section.id)
     .sort(compareDayAndTime);
   const lockedCount = slots.filter(s => s.locked).length;
+  const skippedCount = slots.filter(s => s.skipped).length;
   const allLocked = slots.length > 0 && lockedCount === slots.length;
   const someLocked = lockedCount > 0 && !allLocked;
+  const allSkipped = slots.length > 0 && skippedCount === slots.length;
+  const someSkipped = skippedCount > 0 && !allSkipped;
 
   // gather conflicts on existing slots
   const allConflicts = slots.flatMap(slot =>
@@ -503,6 +546,10 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
   const allOk = teachersOk && slotsOk && allConflicts.length === 0;
 
   const handleToggleAll = async (lock: boolean) => {
+    if (lock && slots.some((s) => s.skipped)) {
+      toast.error("Some slots are skipped — unskip them before locking");
+      return;
+    }
     for (const slot of slots) {
       await upsertClassSlot({
         id: slot.id,
@@ -510,6 +557,18 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
       });
     }
     toast.success(`All slots ${lock ? "locked" : "unlocked"}!`);
+  };
+
+  const handleToggleSkipAll = async (skip: boolean) => {
+    const unlocked = slots.filter(s => !s.locked);
+    if (unlocked.length === 0) {
+      toast.error("All slots are locked — unlock before skipping");
+      return;
+    }
+    for (const slot of unlocked) {
+      await upsertClassSlot({ id: slot.id, skipped: skip });
+    }
+    toast.success(`All slots ${skip ? "skipped" : "unskipped"}!`);
   };
 
   const handleUncombine = async () => {
@@ -556,10 +615,15 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
           ))}
         </div>
         {slots.length > 0 && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
             {lockedCount > 0 && (
               <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-amber-400 bg-amber-100 text-amber-800">
                 <Lock className="h-2.5 w-2.5 mr-0.5" /> {lockedCount} locked
+              </Badge>
+            )}
+            {skippedCount > 0 && (
+              <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5 border-rose-400 bg-rose-100 text-rose-800">
+                <SkipForward className="h-2.5 w-2.5 mr-0.5" /> {skippedCount} skipped
               </Badge>
             )}
             <Button
@@ -569,15 +633,25 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
               onClick={() => handleToggleAll(!allLocked)}
             >
               {allLocked ? (
-                <>
-                  <Unlock className="h-2.5 w-2.5 mr-0.5" /> Unlock class
-                </>
+                <><Unlock className="h-2.5 w-2.5 mr-0.5" /> Unlock class</>
               ) : (
-                <>
-                  <Lock className="h-2.5 w-2.5 mr-0.5" /> Lock class
-                </>
+                <><Lock className="h-2.5 w-2.5 mr-0.5" /> Lock class</>
               )}
             </Button>
+            {slots.some(s => !s.locked) && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-5 px-1.5 text-[9px] hover:bg-rose-50"
+                onClick={() => handleToggleSkipAll(!allSkipped)}
+              >
+                {allSkipped ? (
+                  <><SkipForward className="h-2.5 w-2.5 mr-0.5" /> Unskip class</>
+                ) : (
+                  <><SkipForward className="h-2.5 w-2.5 mr-0.5" /> Skip class</>
+                )}
+              </Button>
+            )}
           </div>
         )}
         <button
@@ -588,7 +662,9 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
             allConflicts.length > 0 && "border-destructive/50 bg-destructive/5",
             !slotsOk && allConflicts.length === 0 && "border-dashed text-muted-foreground",
             allLocked && "border-amber-500 bg-amber-50/60",
-            someLocked && "border-amber-300 bg-amber-50/30"
+            someLocked && "border-amber-300 bg-amber-50/30",
+            allSkipped && "border-rose-400 bg-rose-50/60",
+            someSkipped && !allSkipped && "border-rose-300 bg-rose-50/30",
           )}
         >
           {slots.length === 0 ? (
@@ -605,6 +681,7 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
                 return (
                   <div key={slot.id} className="flex items-center gap-1.5 font-mono">
                     {slot.locked && <Lock className="h-3 w-3 text-amber-600" />}
+                    {slot.skipped && <SkipForward className="h-3 w-3 text-rose-500" />}
                     <span className="font-semibold">{slot.day}</span>
                     <span>{fmtRange12(slot.start, slot.end)}</span>
                     {room ? <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5">{room.name}</Badge> :

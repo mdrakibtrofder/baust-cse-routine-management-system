@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TeachersRouteImport } from './routes/teachers'
+import { Route as SkippedClassesRouteImport } from './routes/skipped-classes'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SemesterSettingsRouteImport } from './routes/semester-settings'
 import { Route as SectionsRouteImport } from './routes/sections'
@@ -42,6 +43,11 @@ import { Route as CtScheduleConfigRouteImport } from './routes/ct-schedule.confi
 const TeachersRoute = TeachersRouteImport.update({
   id: '/teachers',
   path: '/teachers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SkippedClassesRoute = SkippedClassesRouteImport.update({
+  id: '/skipped-classes',
+  path: '/skipped-classes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -204,6 +210,7 @@ export interface FileRoutesByFullPath {
   '/sections': typeof SectionsRoute
   '/semester-settings': typeof SemesterSettingsRoute
   '/settings': typeof SettingsRoute
+  '/skipped-classes': typeof SkippedClassesRoute
   '/teachers': typeof TeachersRoute
   '/ct-schedule/config': typeof CtScheduleConfigRoute
   '/ct-schedule/reschedule': typeof CtScheduleRescheduleRoute
@@ -235,6 +242,7 @@ export interface FileRoutesByTo {
   '/sections': typeof SectionsRoute
   '/semester-settings': typeof SemesterSettingsRoute
   '/settings': typeof SettingsRoute
+  '/skipped-classes': typeof SkippedClassesRoute
   '/teachers': typeof TeachersRoute
   '/ct-schedule/config': typeof CtScheduleConfigRoute
   '/ct-schedule/reschedule': typeof CtScheduleRescheduleRoute
@@ -267,6 +275,7 @@ export interface FileRoutesById {
   '/sections': typeof SectionsRoute
   '/semester-settings': typeof SemesterSettingsRoute
   '/settings': typeof SettingsRoute
+  '/skipped-classes': typeof SkippedClassesRoute
   '/teachers': typeof TeachersRoute
   '/ct-schedule/config': typeof CtScheduleConfigRoute
   '/ct-schedule/reschedule': typeof CtScheduleRescheduleRoute
@@ -300,6 +309,7 @@ export interface FileRouteTypes {
     | '/sections'
     | '/semester-settings'
     | '/settings'
+    | '/skipped-classes'
     | '/teachers'
     | '/ct-schedule/config'
     | '/ct-schedule/reschedule'
@@ -331,6 +341,7 @@ export interface FileRouteTypes {
     | '/sections'
     | '/semester-settings'
     | '/settings'
+    | '/skipped-classes'
     | '/teachers'
     | '/ct-schedule/config'
     | '/ct-schedule/reschedule'
@@ -362,6 +373,7 @@ export interface FileRouteTypes {
     | '/sections'
     | '/semester-settings'
     | '/settings'
+    | '/skipped-classes'
     | '/teachers'
     | '/ct-schedule/config'
     | '/ct-schedule/reschedule'
@@ -394,6 +406,7 @@ export interface RootRouteChildren {
   SectionsRoute: typeof SectionsRoute
   SemesterSettingsRoute: typeof SemesterSettingsRoute
   SettingsRoute: typeof SettingsRoute
+  SkippedClassesRoute: typeof SkippedClassesRoute
   TeachersRoute: typeof TeachersRoute
   CtScheduleConfigRoute: typeof CtScheduleConfigRoute
   CtScheduleRescheduleRoute: typeof CtScheduleRescheduleRoute
@@ -414,6 +427,13 @@ declare module '@tanstack/react-router' {
       path: '/teachers'
       fullPath: '/teachers'
       preLoaderRoute: typeof TeachersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/skipped-classes': {
+      id: '/skipped-classes'
+      path: '/skipped-classes'
+      fullPath: '/skipped-classes'
+      preLoaderRoute: typeof SkippedClassesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -634,6 +654,7 @@ const rootRouteChildren: RootRouteChildren = {
   SectionsRoute: SectionsRoute,
   SemesterSettingsRoute: SemesterSettingsRoute,
   SettingsRoute: SettingsRoute,
+  SkippedClassesRoute: SkippedClassesRoute,
   TeachersRoute: TeachersRoute,
   CtScheduleConfigRoute: CtScheduleConfigRoute,
   CtScheduleRescheduleRoute: CtScheduleRescheduleRoute,

@@ -70,9 +70,10 @@ export function roomUnavailableAt(
   );
 }
 
-/** Slots scoped to the active semester */
+/** Slots scoped to the active semester. Skipped classes are excluded: they are
+ *  never placed on the routine, so they must not occupy a room/teacher/section. */
 function semSlots(data: AppData): ClassSlot[] {
-  return data.class_slots.filter((s) => s.semester_id === data.active_semester_id);
+  return data.class_slots.filter((s) => s.semester_id === data.active_semester_id && !s.skipped);
 }
 /** course_section_teachers scoped to the active semester */
 function semCST(data: AppData) {
