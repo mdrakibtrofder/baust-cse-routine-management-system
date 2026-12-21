@@ -1,4 +1,4 @@
-import { Upload, Download, RotateCcw, Play, ScrollText } from "lucide-react";
+import { Upload, Download, RotateCcw, ScrollText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/lib/store";
 import { readExcelFile } from "@/lib/excel";
@@ -8,6 +8,7 @@ import { useRef } from "react";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { Link } from "@tanstack/react-router";
 import { CleanRoutineButton } from "@/components/CleanRoutineButton";
+import { GenerateRoutineButton } from "@/components/GenerateRoutineButton";
 
 interface Props {
   title: string;
@@ -101,18 +102,7 @@ export function PageHeader({
             </Link>
           )}
           {showReset && <CleanRoutineButton />}
-          {showReset && (
-            <Link to="/generate-routine">
-              <Button
-                variant="default"
-                size="sm"
-                className="bg-primary hover:bg-primary/90"
-              >
-                <Play className="h-4 w-4 mr-1.5 fill-current" />
-                Generate Routine
-              </Button>
-            </Link>
-          )}
+          {showReset && <GenerateRoutineButton />}
         </div>
       </div>
     </div>

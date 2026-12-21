@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { Loader2, Play, ScrollText, Search } from "lucide-react";
+import { GenerateRoutineButton } from "@/components/GenerateRoutineButton";
+import { Loader2, ScrollText, Search } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import api from "@/lib/api";
@@ -80,13 +79,7 @@ export function GenerationLogPage() {
       <PageHeader
         title="Last Generation Log"
         subtitle={`The most recent routine generation of ${semesterName ?? "this semester"}`}
-        rightSlot={
-          <Link to="/generate-routine">
-            <Button size="sm">
-              <Play className="h-4 w-4 mr-1.5 fill-current" /> Generate Routine
-            </Button>
-          </Link>
-        }
+        rightSlot={<GenerateRoutineButton />}
       />
 
       <div className="p-4 sm:p-6 space-y-4">
