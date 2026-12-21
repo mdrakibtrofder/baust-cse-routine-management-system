@@ -39,7 +39,7 @@ const nav = [
     icon: ShieldCheck,
     sub: [
       { to: "/priority-classes", label: "Time & Day Rules" },
-      { to: "/course-room-mapping", label: "Course Room Mapping" },
+      { to: "/lab-course-mapping", label: "Lab Course with Class Mapping" },
     ],
   },
   { to: "/routine", label: "Routine View", icon: CalendarDays },

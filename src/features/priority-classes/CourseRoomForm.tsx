@@ -82,6 +82,7 @@ export function CourseRoomForm({
         ids.add(g.course_id);
     }
     return data.courses
+      .filter((c) => c.course_type.startsWith("sessional"))
       .filter(
         (c) =>
           ids.has(c.id) ||
@@ -143,6 +144,21 @@ export function CourseRoomForm({
     ];
   };
 
+  /** Rooms a sessional Time & Day rule of these sections already names for the course. */
+  const ruleRooms = (course: Course) => {
+    const ids = data.priority_classes
+      .filter(
+        (p) =>
+          p.semester_id === data.active_semester_id &&
+          !isRoomMapping(p) &&
+          p.course_type === "Sessional" &&
+          sectionIds.includes(p.section_id) &&
+          (p.course_ids.length === 0 || p.course_ids.includes(course.id)),
+      )
+      .flatMap((p) => p.room_ids);
+    return [...new Set(ids)].map(roomName).join(", ");
+  };
+
   const changed = Object.keys(choices);
   const save = async () => {
     setSaving(true);
@@ -158,7 +174,7 @@ export function CourseRoomForm({
         })),
       });
       toast.success(
-        `Saved ${changed.length} course room ${changed.length === 1 ? "mapping" : "mappings"}`,
+        `Saved ${changed.length} lab room ${changed.length === 1 ? "mapping" : "mappings"}`,
       );
       onDone();
     } catch (e) {
@@ -242,7 +258,7 @@ export function CourseRoomForm({
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Label>Course → Room</Label>
+          <Label>Lab Course → Room</Label>
           <NonDepartmentalToggle
             checked={showOther}
             onChange={setShowOther}
@@ -254,7 +270,7 @@ export function CourseRoomForm({
         {sectionIds.length === 0 ? (
           <p className="text-sm text-muted-foreground">Tick at least one section.</p>
         ) : courses.length === 0 ? (
-          <p className="text-sm text-muted-foreground">These sections have no courses.</p>
+          <p className="text-sm text-muted-foreground">These sections have no lab courses.</p>
         ) : (
           <div className="divide-y rounded-lg border">
             {courses.map((c) => {
@@ -272,6 +288,11 @@ export function CourseRoomForm({
                     {now.note && !(c.id in choices) && (
                       <div className="text-xs text-amber-700">Now: {now.note}</div>
                     )}
+                    {ruleRooms(c) && (
+                      <div className="text-xs text-muted-foreground">
+                        Time &amp; Day rule rooms: {ruleRooms(c)}
+                      </div>
+                    )}
                   </div>
                   <Combobox
                     options={roomOptions(c)}
@@ -287,8 +308,8 @@ export function CourseRoomForm({
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Routine generation puts these courses in their room first. When the room is full at every
-          time, the course is placed in another room.
+          Routine generation puts these lab courses in their room first. When the room is full at
+          every time, the course is placed in another room.
         </p>
       </div>
 

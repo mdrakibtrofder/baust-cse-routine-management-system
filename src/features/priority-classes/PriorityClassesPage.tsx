@@ -16,7 +16,7 @@ import type { PriorityClass, Course, Room, Period } from "@/lib/types";
 import { roomAllowedForHomeDept } from "@/lib/room-dept";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { isRoomMapping, sectionNames, type LevelTerm } from "@/lib/priority-groups";
+import { isTheoryRoomMapping, sectionNames, type LevelTerm } from "@/lib/priority-groups";
 import { CourseRoomForm, type CourseRoomTarget } from "./CourseRoomForm";
 import { ScheduleRulesTable } from "./ScheduleRulesTable";
 
@@ -176,7 +176,8 @@ export function PriorityClassesPage() {
 
   const activeSemesterPriorityClasses = useMemo(() => {
     let filtered = data.priority_classes.filter(
-      (pc) => pc.semester_id === data.active_semester_id && !isRoomMapping(pc)
+      // Lab Course → Room mappings are listed too (filters on days or times drop them).
+      (pc) => pc.semester_id === data.active_semester_id && !isTheoryRoomMapping(data, pc)
     );
 
     // Apply filters
@@ -250,7 +251,7 @@ export function PriorityClassesPage() {
 
   const activeSemesterPriorityClassesRaw = useMemo(() => {
     return data.priority_classes.filter(
-      (pc) => pc.semester_id === data.active_semester_id && !isRoomMapping(pc)
+      (pc) => pc.semester_id === data.active_semester_id && !isTheoryRoomMapping(data, pc)
     );
   }, [data.priority_classes, data.active_semester_id]);
 
@@ -300,6 +301,15 @@ export function PriorityClassesPage() {
     setSelectedPeriods(matchedPeriods);
     setSelectedDays(item.days || []);
     setCurrentStep(0);
+    setIsOpen(true);
+  };
+
+  /** Opens a Lab Course → Room mapping in its tab, with the sections it covers. */
+  const handleEditRoom = (group: PriorityClass[]) => {
+    const p = group[0];
+    setEditingIds(null);
+    setTab("room");
+    setRoomTarget({ deptId: p.department_id, level: p.level, term: p.term, sectionIds: group.map((g) => g.section_id) });
     setIsOpen(true);
   };
 
@@ -667,6 +677,7 @@ export function PriorityClassesPage() {
                 onEdit={handleEdit}
                 onDuplicate={handleDuplicate}
                 onDelete={handleDelete}
+                onEditRoom={handleEditRoom}
               />
         )}
           </div>
@@ -686,7 +697,7 @@ export function PriorityClassesPage() {
             <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="schedule">Time &amp; Day Rules</TabsTrigger>
-                <TabsTrigger value="room">Course → Room</TabsTrigger>
+                <TabsTrigger value="room">Lab Course → Room</TabsTrigger>
               </TabsList>
             </Tabs>
           )}

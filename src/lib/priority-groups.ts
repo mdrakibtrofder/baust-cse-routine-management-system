@@ -84,3 +84,17 @@ export function sectionNames(data: AppData, rules: PriorityClass[]): string[] {
     .filter((n): n is string => !!n);
   return [...new Set(names)].sort();
 }
+
+const isLabCourse = (data: AppData, id: string | undefined) =>
+  data.courses.find((c) => c.id === id)?.course_type.startsWith("sessional") ?? false;
+
+/** A lab course tied to a room: a Lab Course → Room mapping, or a sessional Time &
+ *  Day rule that names rooms. Both are the same records in both menus. */
+export const isLabRoomMapping = (data: AppData, p: PriorityClass) =>
+  isRoomMapping(p)
+    ? isLabCourse(data, p.course_ids[0])
+    : p.course_type === "Sessional" && p.room_ids.length > 0;
+
+/** Room mappings of theory courses, made before mappings became lab-only. */
+export const isTheoryRoomMapping = (data: AppData, p: PriorityClass) =>
+  isRoomMapping(p) && !isLabCourse(data, p.course_ids[0]);

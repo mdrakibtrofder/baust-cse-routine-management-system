@@ -19,11 +19,11 @@ import { Route as ReportsRouteImport } from './routes/reports'
 import { Route as PriorityClassesRouteImport } from './routes/priority-classes'
 import { Route as MappingRouteImport } from './routes/mapping'
 import { Route as LockedClassesRouteImport } from './routes/locked-classes'
+import { Route as LabCourseMappingRouteImport } from './routes/lab-course-mapping'
 import { Route as GenerationLogRouteImport } from './routes/generation-log'
 import { Route as GenerateRoutineRouteImport } from './routes/generate-routine'
 import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as CoursesRouteImport } from './routes/courses'
-import { Route as CourseRoomMappingRouteImport } from './routes/course-room-mapping'
 import { Route as ConflictedClassesRouteImport } from './routes/conflicted-classes'
 import { Route as AvailabilityRouteImport } from './routes/availability'
 import { Route as ActivityLogRouteImport } from './routes/activity-log'
@@ -89,6 +89,11 @@ const LockedClassesRoute = LockedClassesRouteImport.update({
   path: '/locked-classes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LabCourseMappingRoute = LabCourseMappingRouteImport.update({
+  id: '/lab-course-mapping',
+  path: '/lab-course-mapping',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const GenerationLogRoute = GenerationLogRouteImport.update({
   id: '/generation-log',
   path: '/generation-log',
@@ -107,11 +112,6 @@ const DepartmentsRoute = DepartmentsRouteImport.update({
 const CoursesRoute = CoursesRouteImport.update({
   id: '/courses',
   path: '/courses',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CourseRoomMappingRoute = CourseRoomMappingRouteImport.update({
-  id: '/course-room-mapping',
-  path: '/course-room-mapping',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConflictedClassesRoute = ConflictedClassesRouteImport.update({
@@ -190,11 +190,11 @@ export interface FileRoutesByFullPath {
   '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
-  '/course-room-mapping': typeof CourseRoomMappingRoute
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
   '/generation-log': typeof GenerationLogRoute
+  '/lab-course-mapping': typeof LabCourseMappingRoute
   '/locked-classes': typeof LockedClassesRoute
   '/mapping': typeof MappingRoute
   '/priority-classes': typeof PriorityClassesRoute
@@ -221,11 +221,11 @@ export interface FileRoutesByTo {
   '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
-  '/course-room-mapping': typeof CourseRoomMappingRoute
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
   '/generation-log': typeof GenerationLogRoute
+  '/lab-course-mapping': typeof LabCourseMappingRoute
   '/locked-classes': typeof LockedClassesRoute
   '/mapping': typeof MappingRoute
   '/priority-classes': typeof PriorityClassesRoute
@@ -253,11 +253,11 @@ export interface FileRoutesById {
   '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
-  '/course-room-mapping': typeof CourseRoomMappingRoute
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
   '/generation-log': typeof GenerationLogRoute
+  '/lab-course-mapping': typeof LabCourseMappingRoute
   '/locked-classes': typeof LockedClassesRoute
   '/mapping': typeof MappingRoute
   '/priority-classes': typeof PriorityClassesRoute
@@ -286,11 +286,11 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
-    | '/course-room-mapping'
     | '/courses'
     | '/departments'
     | '/generate-routine'
     | '/generation-log'
+    | '/lab-course-mapping'
     | '/locked-classes'
     | '/mapping'
     | '/priority-classes'
@@ -317,11 +317,11 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
-    | '/course-room-mapping'
     | '/courses'
     | '/departments'
     | '/generate-routine'
     | '/generation-log'
+    | '/lab-course-mapping'
     | '/locked-classes'
     | '/mapping'
     | '/priority-classes'
@@ -348,11 +348,11 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
-    | '/course-room-mapping'
     | '/courses'
     | '/departments'
     | '/generate-routine'
     | '/generation-log'
+    | '/lab-course-mapping'
     | '/locked-classes'
     | '/mapping'
     | '/priority-classes'
@@ -380,11 +380,11 @@ export interface RootRouteChildren {
   ActivityLogRoute: typeof ActivityLogRoute
   AvailabilityRoute: typeof AvailabilityRoute
   ConflictedClassesRoute: typeof ConflictedClassesRoute
-  CourseRoomMappingRoute: typeof CourseRoomMappingRoute
   CoursesRoute: typeof CoursesRoute
   DepartmentsRoute: typeof DepartmentsRoute
   GenerateRoutineRoute: typeof GenerateRoutineRoute
   GenerationLogRoute: typeof GenerationLogRoute
+  LabCourseMappingRoute: typeof LabCourseMappingRoute
   LockedClassesRoute: typeof LockedClassesRoute
   MappingRoute: typeof MappingRoute
   PriorityClassesRoute: typeof PriorityClassesRoute
@@ -479,6 +479,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LockedClassesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lab-course-mapping': {
+      id: '/lab-course-mapping'
+      path: '/lab-course-mapping'
+      fullPath: '/lab-course-mapping'
+      preLoaderRoute: typeof LabCourseMappingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/generation-log': {
       id: '/generation-log'
       path: '/generation-log'
@@ -505,13 +512,6 @@ declare module '@tanstack/react-router' {
       path: '/courses'
       fullPath: '/courses'
       preLoaderRoute: typeof CoursesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/course-room-mapping': {
-      id: '/course-room-mapping'
-      path: '/course-room-mapping'
-      fullPath: '/course-room-mapping'
-      preLoaderRoute: typeof CourseRoomMappingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/conflicted-classes': {
@@ -620,11 +620,11 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityLogRoute: ActivityLogRoute,
   AvailabilityRoute: AvailabilityRoute,
   ConflictedClassesRoute: ConflictedClassesRoute,
-  CourseRoomMappingRoute: CourseRoomMappingRoute,
   CoursesRoute: CoursesRoute,
   DepartmentsRoute: DepartmentsRoute,
   GenerateRoutineRoute: GenerateRoutineRoute,
   GenerationLogRoute: GenerationLogRoute,
+  LabCourseMappingRoute: LabCourseMappingRoute,
   LockedClassesRoute: LockedClassesRoute,
   MappingRoute: MappingRoute,
   PriorityClassesRoute: PriorityClassesRoute,

@@ -3,7 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   groupRules,
+  isRoomMapping,
   levelTermRows,
+  roomKey,
   rulesOf,
   scheduleKey,
   sectionNames,
@@ -12,7 +14,7 @@ import {
 import { useStore } from "@/lib/store";
 import type { PriorityClass } from "@/lib/types";
 import { cn, fmtRange12 } from "@/lib/utils";
-import { LevelTermCell } from "./CourseRoomMappingPage";
+import { LevelTermCell } from "./LevelTermCell";
 
 /** Time and day rules, one row per level and term; identical rules of several
  *  sections share one line. */
@@ -23,6 +25,7 @@ export function ScheduleRulesTable({
   onEdit,
   onDuplicate,
   onDelete,
+  onEditRoom,
 }: {
   rules: PriorityClass[];
   showEmpty: boolean;
@@ -30,11 +33,20 @@ export function ScheduleRulesTable({
   onEdit: (group: PriorityClass[]) => void;
   onDuplicate: (group: PriorityClass[]) => void;
   onDelete: (group: PriorityClass[]) => void;
+  /** Opens a Lab Course → Room mapping. */
+  onEditRoom: (group: PriorityClass[]) => void;
 }) {
   const data = useStore();
   const rows = levelTermRows(data, rules, showEmpty).map((lt) => ({
     lt,
-    groups: groupRules(data, rulesOf(lt, rules), scheduleKey),
+    groups: [
+      ...groupRules(
+        data,
+        rulesOf(lt, rules).filter((p) => !isRoomMapping(p)),
+        scheduleKey,
+      ),
+      ...groupRules(data, rulesOf(lt, rules).filter(isRoomMapping), roomKey),
+    ],
   }));
   const badges = (
     items: { key: string; label: string }[],
@@ -89,6 +101,7 @@ export function ScheduleRulesTable({
             ) : (
               groups.map((g, i) => {
                 const r = g[0];
+                const lab = isRoomMapping(r);
                 return (
                   <tr key={r.id} className="align-top hover:bg-muted/20">
                     {i === 0 && (
@@ -105,7 +118,7 @@ export function ScheduleRulesTable({
                             : "bg-emerald-50 border-emerald-200 text-emerald-700",
                         )}
                       >
-                        {r.course_type}
+                        {lab ? "Lab room" : r.course_type}
                       </Badge>
                     </td>
                     <td className="px-3 py-2">
@@ -130,41 +143,51 @@ export function ScheduleRulesTable({
                         <MapPin className="h-2.5 w-2.5 text-amber-600" />,
                       )}
                     </td>
-                    <td className="px-3 py-2">
-                      {badges(
-                        (r.time_slots ?? []).map((t) => ({
-                          key: t.start,
-                          label: fmtRange12(t.start, t.end),
-                        })),
-                        "Any time",
-                        "bg-blue-50 border-blue-200 text-blue-800",
-                        <Clock className="h-2.5 w-2.5 text-blue-600" />,
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      {badges(
-                        r.days.map((d) => ({ key: d, label: d })),
-                        "Any day",
-                        "bg-purple-50 border-purple-200 text-purple-800 font-mono",
-                        <Calendar className="h-2.5 w-2.5 text-purple-600" />,
-                      )}
-                    </td>
+                    {lab ? (
+                      <td colSpan={2} className="px-3 py-2 text-xs text-muted-foreground">
+                        Lab Course → Room mapping, any day and time
+                      </td>
+                    ) : (
+                      <>
+                        <td className="px-3 py-2">
+                          {badges(
+                            (r.time_slots ?? []).map((t) => ({
+                              key: t.start,
+                              label: fmtRange12(t.start, t.end),
+                            })),
+                            "Any time",
+                            "bg-blue-50 border-blue-200 text-blue-800",
+                            <Clock className="h-2.5 w-2.5 text-blue-600" />,
+                          )}
+                        </td>
+                        <td className="px-3 py-2">
+                          {badges(
+                            r.days.map((d) => ({ key: d, label: d })),
+                            "Any day",
+                            "bg-purple-50 border-purple-200 text-purple-800 font-mono",
+                            <Calendar className="h-2.5 w-2.5 text-purple-600" />,
+                          )}
+                        </td>
+                      </>
+                    )}
                     <td className="px-3 py-1 text-right whitespace-nowrap">
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        className="h-8 w-8"
-                        aria-label="Duplicate"
-                        onClick={() => onDuplicate(g)}
-                      >
-                        <Copy className="h-4 w-4" />
-                      </Button>
+                      {!lab && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-label="Duplicate"
+                          onClick={() => onDuplicate(g)}
+                        >
+                          <Copy className="h-4 w-4" />
+                        </Button>
+                      )}
                       <Button
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8"
                         aria-label="Edit"
-                        onClick={() => onEdit(g)}
+                        onClick={() => (lab ? onEditRoom(g) : onEdit(g))}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
