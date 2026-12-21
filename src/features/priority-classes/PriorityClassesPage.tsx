@@ -1,22 +1,24 @@
 import { useState, useMemo, useEffect } from "react";
 import { useStore } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Stepper } from "@/components/Stepper";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Combobox } from "@/components/ui/combobox";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
-import { Plus, Trash2, Edit2, Calendar, MapPin, Clock, BookOpen, Building2, ShieldCheck, FlaskConical, Copy, ListChecks } from "lucide-react";
+import { Plus, Calendar, MapPin, Clock, BookOpen, Building2, ShieldCheck, FlaskConical, ListChecks } from "lucide-react";
 import { cn, fmtRange12, fmtDayTitle } from "@/lib/utils";
 import { HOME_DEPT_SHORT_NAME } from "@/lib/constants";
 import { toast } from "sonner";
 import type { PriorityClass, Course, Room, Period } from "@/lib/types";
 import { roomAllowedForHomeDept } from "@/lib/room-dept";
 import { useConfirm } from "@/components/ConfirmDialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isRoomMapping, sectionNames, type LevelTerm } from "@/lib/priority-groups";
+import { CourseRoomForm, type CourseRoomTarget } from "./CourseRoomForm";
+import { ScheduleRulesTable } from "./ScheduleRulesTable";
 
 
 const STEPS = [
@@ -33,7 +35,11 @@ export function PriorityClassesPage() {
   const data = useStore();
   const [isOpen, setIsOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  /** Rules being edited together: one per section of a grouped line. */
+  const [editingIds, setEditingIds] = useState<string[] | null>(null);
+  const editingId = editingIds !== null;
+  const [tab, setTab] = useState<"schedule" | "room">("schedule");
+  const [roomTarget, setRoomTarget] = useState<CourseRoomTarget | undefined>(undefined);
 
   const confirm = useConfirm();
 
@@ -170,7 +176,7 @@ export function PriorityClassesPage() {
 
   const activeSemesterPriorityClasses = useMemo(() => {
     let filtered = data.priority_classes.filter(
-      (pc) => pc.semester_id === data.active_semester_id
+      (pc) => pc.semester_id === data.active_semester_id && !isRoomMapping(pc)
     );
 
     // Apply filters
@@ -244,17 +250,29 @@ export function PriorityClassesPage() {
 
   const activeSemesterPriorityClassesRaw = useMemo(() => {
     return data.priority_classes.filter(
-      (pc) => pc.semester_id === data.active_semester_id
+      (pc) => pc.semester_id === data.active_semester_id && !isRoomMapping(pc)
     );
   }, [data.priority_classes, data.active_semester_id]);
 
-  const handleOpen = () => {
-    setEditingId(null);
+  const handleOpen = (lt?: LevelTerm) => {
+    setEditingIds(null);
+    setTab("schedule");
     setIsOpen(true);
     setCurrentStep(0);
-    if (cseDept) setDeptId(cseDept.id);
-    setLevel("1");
-    setTerm("I");
+    if (lt) setDeptId(lt.deptId);
+    else if (cseDept) setDeptId(cseDept.id);
+    setLevel(String(lt?.level ?? 1));
+    setTerm(lt?.term ?? "I");
+    setRoomTarget(
+      lt && {
+        deptId: lt.deptId,
+        level: lt.level,
+        term: lt.term,
+        sectionIds: data.sections
+          .filter((s) => s.department_id === lt.deptId && s.level === lt.level && s.term === lt.term)
+          .map((s) => s.id),
+      },
+    );
     setSectionIds([]);
     setCourseType("Theory");
     setSelectedCourseIds([]);
@@ -264,12 +282,14 @@ export function PriorityClassesPage() {
     setShowOtherRooms(false);
   };
 
-  const handleEdit = (item: PriorityClass) => {
-    setEditingId(item.id);
+  const handleEdit = (group: PriorityClass[]) => {
+    const item = group[0];
+    setEditingIds(group.map((g) => g.id));
+    setTab("schedule");
     setDeptId(item.department_id);
     setLevel(String(item.level));
     setTerm(item.term);
-    setSectionIds([item.section_id]);
+    setSectionIds(group.map((g) => g.section_id));
     setCourseType(item.course_type || "Theory");
     setSelectedCourseIds(item.course_ids || []);
     setSelectedRoomIds(item.room_ids || []);
@@ -283,12 +303,14 @@ export function PriorityClassesPage() {
     setIsOpen(true);
   };
 
-  const handleDuplicate = (item: PriorityClass) => {
-    setEditingId(null);
+  const handleDuplicate = (group: PriorityClass[]) => {
+    const item = group[0];
+    setEditingIds(null);
+    setTab("schedule");
     setDeptId(item.department_id);
     setLevel(String(item.level));
     setTerm(item.term);
-    setSectionIds([item.section_id]);
+    setSectionIds(group.map((g) => g.section_id));
     setCourseType(item.course_type || "Theory");
     setSelectedCourseIds(item.course_ids || []);
     setSelectedRoomIds(item.room_ids || []);
@@ -393,6 +415,7 @@ export function PriorityClassesPage() {
         level: Number(level),
         term,
         course_type: courseType,
+        kind: "SCHEDULE" as const,
         course_ids: selectedCourseIds,
         room_ids: selectedRoomIds,
         time_slots: selectedPeriods.map((p) => ({ start: p.start, end: p.end })),
@@ -401,14 +424,16 @@ export function PriorityClassesPage() {
 
       const messageBase = `Priority Class for ${deptShortName} Level ${level} Term ${term} Section${chosen.length > 1 ? "s" : ""} ${sectionNames}`;
 
-      if (editingId) {
-        // A rule belongs to one section: the edited rule keeps its own section when
-        // that is still ticked, and every other ticked section gets a new rule.
-        const original = data.priority_classes.find((p) => p.id === editingId)?.section_id;
-        const keep = original && sectionIds.includes(original) ? original : sectionIds[0];
-        const others = sectionIds.filter((id) => id !== keep);
-        await data.updatePriorityClass(editingId, { ...payload, section_id: keep });
-        if (others.length > 0) await data.addPriorityClasses(payload, others);
+      if (editingIds) {
+        // One rule per section: kept sections are updated, newly ticked ones get a
+        // rule, and unticked ones lose theirs.
+        const existing = data.priority_classes.filter((p) => editingIds.includes(p.id));
+        for (const p of existing) {
+          if (sectionIds.includes(p.section_id)) await data.updatePriorityClass(p.id, { ...payload, section_id: p.section_id });
+          else await data.deletePriorityClass(p.id);
+        }
+        const added = sectionIds.filter((id) => !existing.some((p) => p.section_id === id));
+        if (added.length > 0) await data.addPriorityClasses(payload, added);
         toast.success(`${messageBase} updated successfully!`);
       } else {
         await data.addPriorityClasses(payload, sectionIds);
@@ -420,10 +445,11 @@ export function PriorityClassesPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (group: PriorityClass[]) => {
+    const names = sectionNames(data, group).join(", ");
     const ok = await confirm({
       title: "Delete Priority Class",
-      description: "Are you sure you want to delete this priority class?",
+      description: `Delete this rule for section${group.length > 1 ? "s" : ""} ${names}?`,
       confirmLabel: "Delete",
       cancelLabel: "Cancel",
       destructive: true,
@@ -431,7 +457,7 @@ export function PriorityClassesPage() {
 
     if (ok) {
       try {
-        await data.deletePriorityClass(id);
+        for (const p of group) await data.deletePriorityClass(p.id);
         toast.success("Priority Class configuration deleted successfully.");
       } catch (error: any) {
         toast.error(error.message || "Failed to delete Priority Class");
@@ -482,7 +508,7 @@ export function PriorityClassesPage() {
         title="Priority Classes"
         subtitle="Manage custom priorities for class schedules. Priority classes are allocated before standard routine generation."
         rightSlot={
-          <Button onClick={handleOpen} className="gap-2" style={{ background: "var(--gradient-primary)", color: "var(--primary-foreground)" }}>
+          <Button onClick={() => handleOpen()} className="gap-2" style={{ background: "var(--gradient-primary)", color: "var(--primary-foreground)" }}>
             <Plus className="h-4 w-4" /> Add Priority
           </Button>
         }
@@ -496,7 +522,7 @@ export function PriorityClassesPage() {
             <p className="text-sm text-muted-foreground mt-1 max-w-md">
               Priority classes allow you to force certain classes to pick specific rooms, times, or days before standard routine generation runs.
             </p>
-            <Button onClick={handleOpen} className="mt-4 gap-2" variant="outline">
+            <Button onClick={() => handleOpen()} className="mt-4 gap-2" variant="outline">
               <Plus className="h-4 w-4" /> Add First Priority
             </Button>
           </div>
@@ -634,142 +660,14 @@ export function PriorityClassesPage() {
                 </Button>
               </div>
             ) : (
-              <div className="rounded-xl border bg-card shadow-sm overflow-hidden">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/40">
-                  <TableHead className="w-[12%]">Target Section</TableHead>
-                  <TableHead className="w-[20%]">Courses</TableHead>
-                  <TableHead className="w-[20%]">Rooms</TableHead>
-                  <TableHead className="w-[20%]">Time Slots</TableHead>
-                  <TableHead className="w-[18%]">Days</TableHead>
-                  <TableHead className="w-[10%] text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {activeSemesterPriorityClasses.map((item) => {
-                  const dept = data.departments.find((d) => d.id === item.department_id);
-                  const sec = data.sections.find((s) => s.id === item.section_id);
-
-                  return (
-                    <TableRow key={item.id} className="hover:bg-muted/30">
-                      <TableCell className="font-medium align-top">
-                        <div className="font-semibold text-sm">
-                          {dept?.short_name} Level {item.level} Term {item.term}
-                        </div>
-                        <div className="flex flex-wrap gap-1 mt-1">
-                          {sec && (
-                            <Badge variant="secondary">
-                              Section {sec.name}
-                            </Badge>
-                          )}
-                          {item.course_type && (
-                            <Badge
-                              variant="outline"
-                              className={cn(
-                                "text-[10px]",
-                                item.course_type === "Theory"
-                                  ? "bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-50"
-                                  : "bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                              )}
-                            >
-                              {item.course_type}
-                            </Badge>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="align-top">
-                        {item.course_ids.length === 0 ? (
-                          <span className="text-xs text-muted-foreground italic">All Courses</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {item.course_ids.map((cid) => {
-                              const course = data.courses.find((c) => c.id === cid);
-                              return (
-                                <Badge key={cid} variant="outline" className="text-[10px] gap-1 py-0 h-5">
-                                  <BookOpen className="h-2.5 w-2.5" /> {course?.code || cid}
-                                </Badge>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="align-top">
-                        {item.room_ids.length === 0 ? (
-                          <span className="text-xs text-muted-foreground italic">Any Room</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {item.room_ids.map((rid) => {
-                              const room = data.rooms.find((r) => r.id === rid);
-                              return (
-                                <Badge key={rid} variant="outline" className="text-[10px] gap-1 py-0 h-5 bg-amber-50 border-amber-200 text-amber-800">
-                                  <MapPin className="h-2.5 w-2.5 text-amber-600" /> {room?.name || rid}
-                                </Badge>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="align-top">
-                        {(!item.time_slots || item.time_slots.length === 0) ? (
-                          <span className="text-xs text-muted-foreground italic">Any Time</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {item.time_slots.map((ts, idx) => (
-                              <Badge key={idx} variant="outline" className="text-[10px] gap-1 py-0 h-5 bg-blue-50 border-blue-200 text-blue-800">
-                                <Clock className="h-2.5 w-2.5 text-blue-600" /> {fmtRange12(ts.start, ts.end)}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="align-top">
-                        {item.days.length === 0 ? (
-                          <span className="text-xs text-muted-foreground italic">Any Day</span>
-                        ) : (
-                          <div className="flex flex-wrap gap-1">
-                            {item.days.map((day) => (
-                              <Badge key={day} variant="outline" className="text-[10px] gap-1 py-0 h-5 bg-purple-50 border-purple-200 text-purple-800 font-mono">
-                                <Calendar className="h-2.5 w-2.5 text-purple-600" /> {day}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right align-middle">
-                        <div className="flex justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDuplicate(item)}
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleEdit(item)}
-                            className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => handleDelete(item.id)}
-                            className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+              <ScheduleRulesTable
+                rules={activeSemesterPriorityClasses}
+                showEmpty={!hasActiveFilters}
+                onAdd={handleOpen}
+                onEdit={handleEdit}
+                onDuplicate={handleDuplicate}
+                onDelete={handleDelete}
+              />
         )}
           </div>
         )}
@@ -784,6 +682,19 @@ export function PriorityClassesPage() {
             </DialogTitle>
           </DialogHeader>
 
+          {!editingId && (
+            <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="schedule">Time &amp; Day Rules</TabsTrigger>
+                <TabsTrigger value="room">Course → Room</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          )}
+
+          {tab === "room" ? (
+            <CourseRoomForm initial={roomTarget} onDone={() => setIsOpen(false)} />
+          ) : (
+          <>
           {/* Stepper Timeline at the Top */}
           <div className="py-4 border-b border-border/60">
             <Stepper
@@ -889,7 +800,7 @@ export function PriorityClassesPage() {
                   )}
                   <p className="text-xs text-muted-foreground">
                     {editingId
-                      ? "Ticking more sections adds a copy of this rule for each of them."
+                      ? "Ticked sections share this rule; unticking a section removes its copy."
                       : "One rule is saved for each ticked section, so each can be edited or deleted on its own."}
                   </p>
                 </div>
@@ -1210,6 +1121,8 @@ export function PriorityClassesPage() {
               )}
             </div>
           </DialogFooter>
+          </>
+          )}
         </DialogContent>
       </Dialog>
     </div>

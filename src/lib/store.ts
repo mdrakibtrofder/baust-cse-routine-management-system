@@ -135,6 +135,14 @@ interface StoreState extends AppData {
   addPriorityClasses: (p: Omit<PriorityClass, "id" | "section_id">, section_ids: string[]) => Promise<void>;
   updatePriorityClass: (id: string, p: Partial<PriorityClass>) => Promise<PriorityClass>;
   deletePriorityClass: (id: string) => Promise<void>;
+  /** Sets the room of the listed courses for every one of `section_ids`. */
+  saveCourseRooms: (p: {
+    department_id: string;
+    level: number;
+    term: string;
+    section_ids: string[];
+    mappings: { course_id: string; room_id: string | null }[];
+  }) => Promise<void>;
 
   // bulk
   resetToSeed: () => Promise<void>;
@@ -1004,6 +1012,16 @@ export const useStore = create<StoreState>((set, get) => ({
       set({ error: err.message });
       throw err;
     }
+  },
+  saveCourseRooms: async (p) => {
+    const semester_id = get().active_semester_id;
+    const res = await api.put<PriorityClass[]>('/priority-classes/room-mappings', { ...p, semester_id });
+    set((s) => ({
+      priority_classes: [
+        ...s.priority_classes.filter((x) => !(x.semester_id === semester_id && x.kind === 'ROOM')),
+        ...res,
+      ],
+    }));
   },
   deletePriorityClass: async (id) => {
     try {

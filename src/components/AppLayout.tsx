@@ -34,7 +34,14 @@ const nav = [
   { to: "/", label: "Course Load", icon: LayoutGrid },
   { to: "/locked-classes", label: "Locked Classes", icon: Lock },
   { to: "/conflicted-classes", label: "Conflicted Classes", icon: AlertTriangle },
-  { to: "/priority-classes", label: "Priority Classes", icon: ShieldCheck },
+  {
+    label: "Priority Classes",
+    icon: ShieldCheck,
+    sub: [
+      { to: "/priority-classes", label: "Time & Day Rules" },
+      { to: "/course-room-mapping", label: "Course Room Mapping" },
+    ],
+  },
   { to: "/routine", label: "Routine View", icon: CalendarDays },
   {
     label: "CT Schedule",

@@ -243,6 +243,8 @@ export interface PriorityClass {
   time_slots: { start: string; end: string }[] | null;
   days: string[];
   course_type: 'Theory' | 'Sessional';
+  /** SCHEDULE (days/times/rooms) or ROOM (one course mapped to one room). */
+  kind?: 'SCHEDULE' | 'ROOM';
   created_at?: string;
   updated_at?: string;
   semester?: Semester;

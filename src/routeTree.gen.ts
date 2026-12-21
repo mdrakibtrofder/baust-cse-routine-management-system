@@ -23,6 +23,7 @@ import { Route as GenerationLogRouteImport } from './routes/generation-log'
 import { Route as GenerateRoutineRouteImport } from './routes/generate-routine'
 import { Route as DepartmentsRouteImport } from './routes/departments'
 import { Route as CoursesRouteImport } from './routes/courses'
+import { Route as CourseRoomMappingRouteImport } from './routes/course-room-mapping'
 import { Route as ConflictedClassesRouteImport } from './routes/conflicted-classes'
 import { Route as AvailabilityRouteImport } from './routes/availability'
 import { Route as ActivityLogRouteImport } from './routes/activity-log'
@@ -108,6 +109,11 @@ const CoursesRoute = CoursesRouteImport.update({
   path: '/courses',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CourseRoomMappingRoute = CourseRoomMappingRouteImport.update({
+  id: '/course-room-mapping',
+  path: '/course-room-mapping',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ConflictedClassesRoute = ConflictedClassesRouteImport.update({
   id: '/conflicted-classes',
   path: '/conflicted-classes',
@@ -184,6 +190,7 @@ export interface FileRoutesByFullPath {
   '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
+  '/course-room-mapping': typeof CourseRoomMappingRoute
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
@@ -214,6 +221,7 @@ export interface FileRoutesByTo {
   '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
+  '/course-room-mapping': typeof CourseRoomMappingRoute
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
@@ -245,6 +253,7 @@ export interface FileRoutesById {
   '/activity-log': typeof ActivityLogRoute
   '/availability': typeof AvailabilityRoute
   '/conflicted-classes': typeof ConflictedClassesRoute
+  '/course-room-mapping': typeof CourseRoomMappingRoute
   '/courses': typeof CoursesRoute
   '/departments': typeof DepartmentsRoute
   '/generate-routine': typeof GenerateRoutineRoute
@@ -277,6 +286,7 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
+    | '/course-room-mapping'
     | '/courses'
     | '/departments'
     | '/generate-routine'
@@ -307,6 +317,7 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
+    | '/course-room-mapping'
     | '/courses'
     | '/departments'
     | '/generate-routine'
@@ -337,6 +348,7 @@ export interface FileRouteTypes {
     | '/activity-log'
     | '/availability'
     | '/conflicted-classes'
+    | '/course-room-mapping'
     | '/courses'
     | '/departments'
     | '/generate-routine'
@@ -368,6 +380,7 @@ export interface RootRouteChildren {
   ActivityLogRoute: typeof ActivityLogRoute
   AvailabilityRoute: typeof AvailabilityRoute
   ConflictedClassesRoute: typeof ConflictedClassesRoute
+  CourseRoomMappingRoute: typeof CourseRoomMappingRoute
   CoursesRoute: typeof CoursesRoute
   DepartmentsRoute: typeof DepartmentsRoute
   GenerateRoutineRoute: typeof GenerateRoutineRoute
@@ -494,6 +507,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoursesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/course-room-mapping': {
+      id: '/course-room-mapping'
+      path: '/course-room-mapping'
+      fullPath: '/course-room-mapping'
+      preLoaderRoute: typeof CourseRoomMappingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/conflicted-classes': {
       id: '/conflicted-classes'
       path: '/conflicted-classes'
@@ -600,6 +620,7 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityLogRoute: ActivityLogRoute,
   AvailabilityRoute: AvailabilityRoute,
   ConflictedClassesRoute: ConflictedClassesRoute,
+  CourseRoomMappingRoute: CourseRoomMappingRoute,
   CoursesRoute: CoursesRoute,
   DepartmentsRoute: DepartmentsRoute,
   GenerateRoutineRoute: GenerateRoutineRoute,
