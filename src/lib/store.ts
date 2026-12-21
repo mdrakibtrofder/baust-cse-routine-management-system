@@ -103,7 +103,9 @@ interface StoreState extends AppData {
   saveLabSections: (course_id: string, sections: Array<{ label: string; section_ids: string[]; teacher_ids: string[] }>) => Promise<CourseLabSection[]>;
   deleteLabSection: (id: string) => Promise<void>;
   batchReplaceLabSectionSlots: (lab_section_id: string, slots: Array<{ day: string; start: string; end: string; room_id: string; week?: string; locked?: boolean }>) => Promise<void>;
-  updateLabSection: (id: string, patch: { teacher_ids?: string[] }) => Promise<void>;
+  updateLabSection: (id: string, patch: { teacher_ids?: string[]; skipped?: boolean }) => Promise<void>;
+  /** Marks a course-section skipped (no room, day or time; generation passes it over) or not. */
+  setClassSkipped: (course_id: string, section_id: string, skipped: boolean) => Promise<void>;
   
   // class slots
   upsertClassSlot: (slot: Partial<ClassSlot> & { id?: string; semester_id?: string }) => Promise<string>;
@@ -209,6 +211,24 @@ const EMPTY_SEMESTER_DATA = {
   course_lab_sections: [] as CourseLabSection[],
   priority_classes: [] as PriorityClass[],
 };
+
+/** A class given a room, day and time is no longer skipped (the server clears it too). */
+function unskipped(s: AppData, slot: ClassSlot): Partial<AppData> {
+  if (slot.lab_section_id) {
+    if (!s.course_lab_sections.some((g) => g.id === slot.lab_section_id && g.skipped)) return {};
+    return {
+      course_lab_sections: s.course_lab_sections.map((g) =>
+        g.id === slot.lab_section_id ? { ...g, skipped: false } : g,
+      ),
+    };
+  }
+  const hit = (x: CourseSectionTeacher) =>
+    x.semester_id === slot.semester_id && x.course_id === slot.course_id && x.section_id === slot.section_id && x.skipped;
+  if (!s.course_section_teachers.some(hit)) return {};
+  return {
+    course_section_teachers: s.course_section_teachers.map((x) => (hit(x) ? { ...x, skipped: false } : x)),
+  };
+}
 
 export const useStore = create<StoreState>((set, get) => ({
   teachers: [],
@@ -776,7 +796,7 @@ export const useStore = create<StoreState>((set, get) => ({
       
       set((s) => {
         const idx = s.class_slots.findIndex(x => x.id === res.id);
-        if (idx === -1) return { class_slots: [...s.class_slots, res] };
+        if (idx === -1) return { class_slots: [...s.class_slots, res], ...unskipped(s, res) };
         const next = [...s.class_slots];
         next[idx] = res;
         return { class_slots: next };
@@ -848,6 +868,7 @@ export const useStore = create<StoreState>((set, get) => ({
         ...s.class_slots.filter((x) => !(x.course_id === course_id && x.section_id === section_id && !x.lab_section_id)),
         ...res,
       ],
+      ...(res.length ? unskipped(s, res[0]) : {}),
     }));
   },
 
@@ -882,6 +903,7 @@ export const useStore = create<StoreState>((set, get) => ({
         ...s.class_slots.filter((x) => x.lab_section_id !== lab_section_id),
         ...res,
       ],
+      ...(res.length ? unskipped(s, res[0]) : {}),
     }));
   },
 
@@ -889,6 +911,20 @@ export const useStore = create<StoreState>((set, get) => ({
     const res = await api.patch<CourseLabSection>(`/lab-sections/${id}`, patch);
     set((s) => ({
       course_lab_sections: s.course_lab_sections.map((g) => (g.id === id ? res : g)),
+    }));
+  },
+
+  setClassSkipped: async (course_id, section_id, skipped) => {
+    const res = await api.put<CourseSectionTeacher>('/assignments/skip', {
+      semester_id: get().active_semester_id,
+      course_id,
+      section_id,
+      skipped,
+    });
+    set((s) => ({
+      course_section_teachers: s.course_section_teachers.some((x) => x.id === res.id)
+        ? s.course_section_teachers.map((x) => (x.id === res.id ? { ...x, skipped: res.skipped } : x))
+        : [...s.course_section_teachers, res],
     }));
   },
 

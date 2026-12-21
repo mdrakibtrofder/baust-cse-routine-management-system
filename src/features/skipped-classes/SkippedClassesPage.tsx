@@ -1,314 +1,327 @@
 import { useMemo, useState } from "react";
-import { useStore } from "@/lib/store";
+import { FlaskConical, Plus, SkipForward, Undo2 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { MapPin, Pencil, Plus, SkipForward, Trash2 } from "lucide-react";
-import { cn, compareDayAndTime, fmtRange12, tagColorClasses } from "@/lib/utils";
-import type { Course, Section, Department, ClassSlot } from "@/lib/types";
+import { Combobox } from "@/components/ui/combobox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { HOME_DEPT_SHORT_NAME } from "@/lib/constants";
-import { SkippedClassDialog } from "./SkippedClassDialog";
-import { toast } from "sonner";
+import { useStore } from "@/lib/store";
+import type { Course } from "@/lib/types";
+import { cn, tagColorClasses } from "@/lib/utils";
 
 const TERM_ORDER = ["I", "II"];
 
+type Store = ReturnType<typeof useStore.getState>;
+
+/** One class that can be skipped: a course for one section, or one lab section. */
+interface ClassItem {
+  key: string;
+  course: Course;
+  label: string;
+  isLab: boolean;
+  skipped: boolean;
+  placed: number;
+  skip: (skipped: boolean) => Promise<void>;
+}
+
+/** Every class of the active semester, with whether it is skipped and how many
+ *  classes it has in the routine. Sections a lab section covers count through it. */
+function allClasses(data: Store, homeDeptId: string | undefined): ClassItem[] {
+  // Same pairing as Course Load: a course's own department's sections; none means home.
+  const dept = (id: string | null | undefined) => id || homeDeptId || "";
+  const sem = data.active_semester_id;
+  const slots = data.class_slots.filter((s) => s.semester_id === sem);
+  const labs = data.course_lab_sections.filter((g) => g.semester_id === sem);
+  const items: ClassItem[] = [];
+  for (const g of labs) {
+    const course = data.courses.find((c) => c.id === g.course_id);
+    if (!course) continue;
+    const names = g.section_ids
+      .map((id) => data.sections.find((s) => s.id === id)?.name)
+      .filter(Boolean);
+    items.push({
+      key: g.id,
+      course,
+      label: `Lab ${g.label}${names.length ? ` (Section ${names.join(", ")})` : ""}`,
+      isLab: true,
+      skipped: !!g.skipped,
+      placed: slots.filter((s) => s.lab_section_id === g.id).length,
+      skip: (skipped) => data.updateLabSection(g.id, { skipped }),
+    });
+  }
+  for (const section of data.sections) {
+    for (const course of data.courses) {
+      if (course.level !== section.level || course.term !== section.term) continue;
+      if (dept(course.department_id) !== dept(section.department_id)) continue;
+      if (labs.some((g) => g.course_id === course.id && g.section_ids.includes(section.id)))
+        continue;
+      const cst = data.course_section_teachers.find(
+        (x) => x.semester_id === sem && x.course_id === course.id && x.section_id === section.id,
+      );
+      items.push({
+        key: `${course.id}|${section.id}`,
+        course,
+        label: `Section ${section.name}`,
+        isLab: false,
+        skipped: !!cst?.skipped,
+        placed: slots.filter(
+          (s) => s.course_id === course.id && s.section_id === section.id && !s.lab_section_id,
+        ).length,
+        skip: (skipped) => data.setClassSkipped(course.id, section.id, skipped),
+      });
+    }
+  }
+  return items;
+}
+
+const groupKey = (c: Course) => `${c.department_id ?? ""}|${c.level}|${c.term}`;
+
+/** Classes left out of routine generation: they get no room, day or time. A class
+ *  can be skipped only while it has no classes in the routine, and it stops being
+ *  skipped as soon as it is given one. */
 export function SkippedClassesPage() {
   const data = useStore();
-  const homeDept = useMemo(
-    () => data.departments.find((d) => d.short_name.trim().toUpperCase() === HOME_DEPT_SHORT_NAME),
-    [data.departments],
+  const [adding, setAdding] = useState(false);
+  const homeDept = data.departments.find(
+    (d) => d.short_name.trim().toUpperCase() === HOME_DEPT_SHORT_NAME,
   );
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingSlot, setEditingSlot] = useState<ClassSlot | null>(null);
-
-  const openAdd = () => {
-    setEditingSlot(null);
-    setDialogOpen(true);
-  };
-
-  const openEdit = (slot: ClassSlot) => {
-    setEditingSlot(slot);
-    setDialogOpen(true);
-  };
-
-  const skippedSlots = useMemo(
-    () =>
-      data.class_slots
-        .filter((slot) => slot.skipped && slot.semester_id === data.active_semester_id)
-        .sort(compareDayAndTime),
-    [data.class_slots, data.active_semester_id],
+  const classes = useMemo(
+    () => allClasses(data, homeDept?.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      data.class_slots,
+      data.course_lab_sections,
+      data.course_section_teachers,
+      data.courses,
+      data.sections,
+      data.active_semester_id,
+      homeDept?.id,
+    ],
   );
+  const skipped = classes.filter((c) => c.skipped);
 
-  const grouped = useMemo(() => {
-    const deptKey = (deptId: string | null | undefined) => deptId || homeDept?.id || "__none__";
-
-    const map = new Map<
-      string,
-      {
-        level: number;
-        term: string;
-        department: Department | null;
-        entries: {
-          course: Course;
-          section: Section | null;
-          labSection: any | null;
-          slots: ClassSlot[];
-        }[];
-      }
-    >();
-
-    for (const slot of skippedSlots) {
-      const course = data.courses.find((c) => c.id === slot.course_id);
-      if (!course) continue;
-
-      const dk = deptKey(course.department_id);
-      const key = `${course.level}|${course.term}|${dk}`;
-
-      if (!map.has(key)) {
-        const dept = course.department_id
-          ? (data.departments.find((d) => d.id === course.department_id) ?? null)
-          : (homeDept ?? null);
-        map.set(key, { level: course.level, term: course.term, department: dept, entries: [] });
-      }
-
-      const group = map.get(key)!;
-
-      let entry = group.entries.find(
-        (e) =>
-          e.course.id === course.id &&
-          (slot.lab_section_id
-            ? e.labSection?.id === slot.lab_section_id
-            : e.section?.id === slot.section_id),
-      );
-
-      if (!entry) {
-        const section = slot.section_id
-          ? (data.sections.find((s) => s.id === slot.section_id) ?? null)
-          : null;
-        const labSection = slot.lab_section_id
-          ? (data.course_lab_sections.find((ls) => ls.id === slot.lab_section_id) ?? null)
-          : null;
-        entry = { course, section, labSection, slots: [] };
-        group.entries.push(entry);
-      }
-
-      entry.slots.push(slot);
-    }
-
-    return Array.from(map.values())
+  const groups = useMemo(() => {
+    const map = new Map<string, ClassItem[]>();
+    for (const c of skipped)
+      map.set(groupKey(c.course), [...(map.get(groupKey(c.course)) ?? []), c]);
+    const home = (c: Course) => (!c.department_id || c.department_id === homeDept?.id ? 0 : 1);
+    return [...map.values()]
+      .map((items) =>
+        items.sort(
+          (a, b) => a.course.code.localeCompare(b.course.code) || a.label.localeCompare(b.label),
+        ),
+      )
       .sort((a, b) => {
-        const aHome = a.department?.id === homeDept?.id;
-        const bHome = b.department?.id === homeDept?.id;
-        if (aHome && !bHome) return -1;
-        if (!aHome && bHome) return 1;
+        const x = a[0].course;
+        const y = b[0].course;
         return (
-          a.level - b.level ||
-          TERM_ORDER.indexOf(a.term) - TERM_ORDER.indexOf(b.term) ||
-          (a.department?.short_name ?? "").localeCompare(b.department?.short_name ?? "")
+          home(x) - home(y) ||
+          x.level - y.level ||
+          TERM_ORDER.indexOf(x.term) - TERM_ORDER.indexOf(y.term)
         );
-      })
-      .map((g) => ({
-        ...g,
-        entries: g.entries.sort((a, b) => a.course.code.localeCompare(b.course.code)),
-      }));
-  }, [
-    skippedSlots,
-    data.courses,
-    data.sections,
-    data.course_lab_sections,
-    data.departments,
-    homeDept,
-  ]);
+      });
+  }, [skipped, homeDept?.id]);
 
-  const handleUnskipAll = async () => {
-    for (const slot of skippedSlots) {
-      await data.upsertClassSlot({ id: slot.id, skipped: false });
+  const unskip = async (c: ClassItem) => {
+    try {
+      await c.skip(false);
+      toast.success(`${c.course.code} ${c.label} will be placed again`);
+    } catch (e) {
+      toast.error((e as Error).message);
     }
-    toast.success("All skipped slots unskipped!");
+  };
+
+  const unskipAll = async () => {
+    for (const c of skipped) await c.skip(false);
+    toast.success("All classes unskipped");
   };
 
   return (
     <div>
       <PageHeader
         title="Skipped Classes"
-        subtitle="Classes marked as skipped are always excluded from routine generation regardless of priority or locked rules"
+        subtitle="Classes left without room, day or time. Routine generation leaves them out."
         rightSlot={
-          <Button onClick={openAdd} className="gap-1.5">
-            <Plus className="h-4 w-4" />
-            Add New Skipped Class
+          <Button onClick={() => setAdding(true)} className="gap-2">
+            <Plus className="h-4 w-4" /> Skip a class
           </Button>
         }
       />
       <div className="p-4 sm:p-6 space-y-6">
-        {skippedSlots.length > 0 && (
-          <div className="flex items-center justify-between bg-rose-50 border border-rose-200 rounded-lg p-3">
-            <div className="flex items-center gap-2 text-rose-800">
+        {skipped.length > 0 && (
+          <div className="flex items-center justify-between rounded-lg border border-slate-300 bg-slate-100 p-3">
+            <div className="flex items-center gap-2 text-slate-800">
               <SkipForward className="h-4 w-4" />
               <span className="font-medium">
-                {skippedSlots.length} skipped class slot{skippedSlots.length !== 1 ? "s" : ""} total
+                {skipped.length} skipped {skipped.length === 1 ? "class" : "classes"}
               </span>
             </div>
-            <Button variant="outline" size="sm" className="bg-white" onClick={handleUnskipAll}>
-              Unskip All
+            <Button variant="outline" size="sm" className="bg-white" onClick={unskipAll}>
+              Unskip all
             </Button>
           </div>
         )}
-        {grouped.length === 0 ? (
+        {groups.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center">
             <SkipForward className="h-12 w-12 text-muted-foreground opacity-50 mb-4" />
             <h3 className="text-lg font-medium text-muted-foreground">No skipped classes</h3>
-            <p className="text-sm text-muted-foreground mt-1">
-              There are currently no skipped class slots in the active semester.
-            </p>
-            <p className="text-sm text-muted-foreground mt-1">
-              Click "Add New Skipped Class" above, or open a class from Course Load and click the
-              "Skip class" button.
+            <p className="text-sm text-muted-foreground mt-1 max-w-md">
+              Skip a class from Course Load (the Skip button shows while a class has no schedule) or
+              with “Skip a class” above.
             </p>
           </div>
         ) : (
-          grouped.map((group) => (
-            <LevelTermBlock
-              key={`${group.level}-${group.term}-${group.department?.id ?? "none"}`}
-              {...group}
-              onEdit={openEdit}
-            />
-          ))
-        )}
-      </div>
-
-      <SkippedClassDialog open={dialogOpen} onOpenChange={setDialogOpen} slot={editingSlot} />
-    </div>
-  );
-}
-
-function LevelTermBlock({ level, term, department, entries, onEdit }: any) {
-  return (
-    <div className="rounded-xl border bg-card overflow-hidden shadow-sm">
-      <div
-        className="px-5 py-3 border-b flex items-center gap-2"
-        style={{ background: "var(--gradient-primary)", color: "var(--primary-foreground)" }}
-      >
-        <h2 className="font-bold text-base">
-          Level {level}, Term {term}
-        </h2>
-        {department && (
-          <Badge
-            className={cn(
-              tagColorClasses(department.id, department.short_name),
-              "text-white border-white/30 bg-opacity-20",
-            )}
-          >
-            {department.short_name}
-          </Badge>
-        )}
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b bg-muted/40 text-xs text-muted-foreground">
-              <th className="text-left px-3 py-2 font-medium">Course</th>
-              <th className="text-left px-3 py-2 font-medium">Section / Lab</th>
-              <th className="text-left px-3 py-2 font-medium">Skipped Slots</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.map((entry: any) => (
-              <CourseRow
-                key={`${entry.course.id}-${entry.section?.id ?? entry.labSection?.id}`}
-                entry={entry}
-                onEdit={onEdit}
-              />
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function CourseRow({ entry, onEdit }: { entry: any; onEdit: (slot: ClassSlot) => void }) {
-  const data = useStore();
-
-  const handleUnskipAllForEntry = async () => {
-    for (const slot of entry.slots) {
-      await data.upsertClassSlot({ id: slot.id, skipped: false });
-    }
-    toast.success("Slots unskipped!");
-  };
-
-  const handleRemove = async (slot: ClassSlot) => {
-    await data.deleteClassSlot(slot.id);
-    toast.success("Skipped class removed");
-  };
-
-  return (
-    <tr className="border-b hover:bg-muted/30">
-      <td className="px-3 py-2 align-top">
-        <div className="font-mono text-sm font-medium">{entry.course.code}</div>
-        <div className="text-sm text-muted-foreground">{entry.course.name}</div>
-      </td>
-      <td className="px-3 py-2 align-top">
-        {entry.section ? (
-          <span className="font-medium">Section {entry.section.name}</span>
-        ) : entry.labSection ? (
-          <span className="font-medium text-purple-700">{entry.labSection.label}</span>
-        ) : null}
-      </td>
-      <td className="px-3 py-2 align-top">
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            {entry.slots.map((slot: ClassSlot) => {
-              const room = data.rooms.find((r) => r.id === slot.room_id);
-              return (
-                <div key={slot.id} className="flex items-center gap-2 text-xs">
-                  <SkipForward className="h-3.5 w-3.5 text-rose-500" />
-                  <span className="font-mono font-semibold">{slot.day}</span>
-                  <span className="font-mono">{fmtRange12(slot.start, slot.end)}</span>
-                  {room && (
-                    <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
-                      <MapPin className="h-2.5 w-2.5 mr-0.5" /> {room.name}
+          groups.map((items) => {
+            const c = items[0].course;
+            const dept = data.departments.find((d) => d.id === c.department_id) ?? homeDept;
+            return (
+              <div
+                key={groupKey(c)}
+                className="rounded-xl border bg-card shadow-sm overflow-hidden"
+              >
+                <div className="flex items-center gap-2 border-b bg-muted/40 px-4 py-2.5">
+                  <span className="font-semibold">
+                    Level {c.level}, Term {c.term}
+                  </span>
+                  {dept && (
+                    <Badge
+                      variant="outline"
+                      className={cn("text-[10px]", tagColorClasses(dept.id, dept.short_name))}
+                    >
+                      {dept.short_name}
                     </Badge>
                   )}
-                  {slot.week !== "EVERY" && (
-                    <Badge variant="outline" className="text-[10px] px-1 py-0 h-4">
-                      #{slot.week}
-                    </Badge>
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 text-muted-foreground hover:text-foreground"
-                    title="Edit skipped class"
-                    onClick={() => onEdit(slot)}
-                  >
-                    <Pencil className="h-3 w-3" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-5 w-5 text-muted-foreground hover:text-destructive"
-                    title="Remove skipped class"
-                    onClick={() => handleRemove(slot)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
                 </div>
-              );
-            })}
+                <table className="w-full table-fixed text-sm">
+                  <tbody>
+                    {items.map((it) => (
+                      <tr key={it.key} className="border-b last:border-0">
+                        <td className="px-4 py-2 font-semibold w-32">{it.course.code}</td>
+                        <td className="truncate px-4 py-2 text-muted-foreground">
+                          {it.course.name}
+                        </td>
+                        <td className="w-56 px-4 py-2">
+                          <span className="inline-flex items-center gap-1">
+                            {it.isLab && <FlaskConical className="h-3.5 w-3.5 text-purple-600" />}
+                            {it.label}
+                          </span>
+                        </td>
+                        <td className="w-44 px-4 py-2 text-xs text-muted-foreground">
+                          No room, day or time
+                        </td>
+                        <td className="w-28 px-4 py-2 text-right">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1"
+                            onClick={() => unskip(it)}
+                          >
+                            <Undo2 className="h-3.5 w-3.5" /> Unskip
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })
+        )}
+      </div>
+      {adding && <SkipClassDialog classes={classes} onClose={() => setAdding(false)} />}
+    </div>
+  );
+}
+
+/** Picks a class with no schedule and skips it. */
+function SkipClassDialog({ classes, onClose }: { classes: ClassItem[]; onClose: () => void }) {
+  const departments = useStore((s) => s.departments);
+  const [group, setGroup] = useState("");
+  const [picked, setPicked] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const free = classes.filter((c) => !c.skipped && c.placed === 0);
+  const groupOptions = [...new Map(free.map((c) => [groupKey(c.course), c.course])).values()]
+    .sort((a, b) => a.level - b.level || TERM_ORDER.indexOf(a.term) - TERM_ORDER.indexOf(b.term))
+    .map((c) => ({
+      value: groupKey(c),
+      label: `Level ${c.level} Term ${c.term} · ${departments.find((d) => d.id === c.department_id)?.short_name ?? "—"}`,
+    }));
+  const classOptions = free
+    .filter((c) => groupKey(c.course) === group)
+    .sort((a, b) => a.course.code.localeCompare(b.course.code) || a.label.localeCompare(b.label))
+    .map((c) => ({ value: c.key, label: `${c.course.code} · ${c.label} — ${c.course.name}` }));
+  const chosen = free.find((c) => c.key === picked);
+
+  const save = async () => {
+    if (!chosen) return;
+    setSaving(true);
+    try {
+      await chosen.skip(true);
+      toast.success(`${chosen.course.code} ${chosen.label} skipped`);
+      onClose();
+    } catch (e) {
+      toast.error((e as Error).message);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && !saving && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Skip a class</DialogTitle>
+          <DialogDescription>
+            A skipped class gets no room, day or time, and routine generation leaves it out. Only
+            classes with nothing in the routine are listed.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Level &amp; term</Label>
+            <Combobox
+              options={groupOptions}
+              value={group}
+              onValueChange={(v) => {
+                setGroup(v);
+                setPicked("");
+              }}
+              placeholder="Pick level and term"
+              className="w-full"
+            />
           </div>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-6 text-[10px]"
-              onClick={handleUnskipAllForEntry}
-            >
-              Unskip All
-            </Button>
+          <div className="space-y-1.5">
+            <Label>Class</Label>
+            <Combobox
+              options={classOptions}
+              value={picked}
+              onValueChange={setPicked}
+              placeholder={group ? "Pick a class" : "Pick level and term first"}
+              searchPlaceholder="Search course…"
+              className="w-full"
+            />
           </div>
         </div>
-      </td>
-    </tr>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={!chosen || saving} className="gap-1.5">
+            <SkipForward className="h-4 w-4" /> Skip class
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -36,7 +36,6 @@ import {
   X,
   Lock,
   Unlock,
-  SkipForward,
 } from "lucide-react";
 import { COURSE_TYPE_INFO, type Course, type Section, type WeekPattern, type Period } from "@/lib/types";
 import {
@@ -70,7 +69,6 @@ interface DraftMeeting {
   room_id: string | null;
   week: WeekPattern;
   locked?: boolean;
-  skipped?: boolean;
 }
 
 /** One schedulable entity: a single real `Section` (mode="section", always
@@ -88,7 +86,7 @@ interface EntityDraft {
 
 function emptyMeeting(course: Course): DraftMeeting {
   const info = COURSE_TYPE_INFO[course.course_type];
-  return { day: "", start: "", end: "", room_id: null, week: info.weekPattern, locked: false, skipped: false };
+  return { day: "", start: "", end: "", room_id: null, week: info.weekPattern, locked: false };
 }
 
 /** How many weekly meetings each entity needs. Regular sections use the fixed
@@ -235,7 +233,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
           id: e.id, day: e.day,
           start: period?.start ?? e.start,
           end: period?.end ?? e.end,
-          room_id: e.room_id, week: e.week, locked: e.locked, skipped: e.skipped,
+          room_id: e.room_id, week: e.week, locked: e.locked,
         };
       });
       const entity: EntityDraft = {
@@ -273,7 +271,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
             id: s.id, day: s.day,
             start: period?.start ?? s.start,
             end: period?.end ?? s.end,
-            room_id: s.room_id, week: s.week, locked: s.locked, skipped: s.skipped,
+            room_id: s.room_id, week: s.week, locked: s.locked,
           };
         });
         return {
@@ -494,10 +492,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
       toast.error("Cannot lock unsaved class");
       return;
     }
-    if (!m.locked && m.skipped) {
-      toast.error("Cannot lock a skipped class — unskip it first");
-      return;
-    }
     try {
       const newLocked = !m.locked;
       await data.upsertClassSlot({ id: m.id, locked: newLocked });
@@ -517,10 +511,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
     }
     const allLocked = savedMeetings.every((m) => m.locked);
     const targetLocked = !allLocked;
-    if (targetLocked && savedMeetings.some((m) => m.skipped)) {
-      toast.error("Some classes are skipped — unskip them before locking");
-      return;
-    }
     try {
       for (const m of savedMeetings) {
         await data.upsertClassSlot({ id: m.id, locked: targetLocked });
@@ -534,53 +524,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
     }
   };
 
-  const toggleSkip = async (entityIdx: number, meetingIdx: number) => {
-    const m = entities[entityIdx].meetings[meetingIdx];
-    if (!m.id) {
-      toast.error("Cannot skip unsaved class");
-      return;
-    }
-    if (m.locked) {
-      toast.error("Cannot skip a locked class — unlock it first");
-      return;
-    }
-    try {
-      const newSkipped = !m.skipped;
-      await data.upsertClassSlot({ id: m.id, skipped: newSkipped });
-      updateMeeting(entityIdx, meetingIdx, { skipped: newSkipped });
-      toast.success(newSkipped ? `${unitNoun} marked as skipped` : `${unitNoun} unskipped`);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update skip status");
-    }
-  };
-
-  const toggleSkipAll = async () => {
-    if (activeEntityIdx === null || !activeEntity) return;
-    const savedMeetings = activeEntity.meetings.filter((m) => m.id);
-    if (savedMeetings.length === 0) {
-      toast.error(`No saved ${unitNoun.toLowerCase()}s to skip/unskip`);
-      return;
-    }
-    const lockedMeetings = savedMeetings.filter((m) => m.locked);
-    if (lockedMeetings.length > 0) {
-      toast.error("Some classes are locked — unlock them before skipping");
-      return;
-    }
-    const allSkipped = savedMeetings.every((m) => m.skipped);
-    const targetSkipped = !allSkipped;
-    try {
-      for (const m of savedMeetings) {
-        await data.upsertClassSlot({ id: m.id, skipped: targetSkipped });
-      }
-      updateEntity(activeEntityIdx, {
-        meetings: activeEntity.meetings.map((m) => (m.id ? { ...m, skipped: targetSkipped } : m)),
-      });
-      toast.success(`All saved ${unitNoun.toLowerCase()}s ${targetSkipped ? "skipped" : "unskipped"}!`);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update skip status");
-    }
-  };
-
   // ---------- Save / persist ----------
 
   const persist = async (force = false) => {
@@ -589,7 +532,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
       if (mode === "section") {
         if (!section || !activeEntity) return;
         const readySlots = activeEntity.meetings
-          .filter((m) => !m.skipped && m.room_id && m.day && m.start && m.end)
+          .filter((m) => m.room_id && m.day && m.start && m.end)
           .map((m) => ({ day: m.day, start: m.start, end: m.end, room_id: m.room_id!, week: m.week }));
         await data.batchReplaceClassSlots(course.id, section.id, readySlots, force);
 
@@ -624,7 +567,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
             const match = saved.find((s) => s.label === e.label.trim());
             if (!match) return Promise.resolve();
             const filledMeetings = e.meetings
-              .filter((m) => !m.skipped && m.day && m.start && m.end && m.room_id)
+              .filter((m) => m.day && m.start && m.end && m.room_id)
               .map((m) => ({ day: m.day, start: m.start, end: m.end, room_id: m.room_id!, week: m.week, locked: m.locked ?? false }));
             return data.batchReplaceLabSectionSlots(match.id, filledMeetings);
           }),
@@ -806,7 +749,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                     const isActive = i === activeEntityIdx;
                     const isComplete = e.meetings.every((m) => m.day && m.start && m.end && m.room_id);
                     const hasLocked = e.meetings.some((m) => m.locked);
-                    const hasSkipped = e.meetings.some((m) => m.skipped);
                     return (
                       <div
                         key={i}
@@ -823,7 +765,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                           <div className="flex items-center gap-1.5 min-w-0">
                             <span className="font-bold text-xs truncate text-foreground">{e.label || "Untitled Lab"}</span>
                             {hasLocked && <Lock className="h-3 w-3 text-amber-600" />}
-                            {hasSkipped && <SkipForward className="h-3 w-3 text-rose-500" />}
                           </div>
                           <Button
                             variant="ghost"
@@ -894,7 +835,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                             "rounded-md border px-2 py-1.5 text-xs transition group",
                             isActive ? "border-primary border-2 bg-primary/5 shadow-sm" : "hover:border-primary/40",
                             m.locked && "border-amber-500 bg-amber-50/30",
-                            m.skipped && "border-rose-400 bg-rose-50/30",
                             (st?.conflicts.length ?? 0) > 0 && "border-destructive/50",
                           )}
                         >
@@ -903,7 +843,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold">{unitNoun} {i + 1}</span>
                                 {m.locked && <Lock className="h-3 w-3 text-amber-600" />}
-                                {m.skipped && <SkipForward className="h-3 w-3 text-rose-500" />}
                               </div>
                               <div className="flex items-center gap-1">
                                 {(m.id || m.room_id) && (
@@ -922,15 +861,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                                     title={m.locked ? "Unlock" : "Lock"}
                                   >
                                     {m.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
-                                  </button>
-                                )}
-                                {m.id && !m.locked && (
-                                  <button
-                                    onClick={(ev) => { ev.stopPropagation(); toggleSkip(activeEntityIdx!, i); }}
-                                    className="opacity-0 group-hover:opacity-100 transition text-rose-500 hover:text-rose-700"
-                                    title={m.skipped ? "Unskip" : "Skip"}
-                                  >
-                                    <SkipForward className="h-3 w-3" />
                                   </button>
                                 )}
                               </div>
@@ -1203,7 +1133,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                     </div>
 
                     {currentMeeting.id && (
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <div className="flex items-center gap-2">
                         <Label className="text-xs">Locked</Label>
                         <button
                           type="button"
@@ -1215,21 +1145,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                         >
                           {currentMeeting.locked ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
                           {currentMeeting.locked ? "Locked" : "Unlocked"}
-                        </button>
-                        <Label className="text-xs ml-2">Skipped</Label>
-                        <button
-                          type="button"
-                          onClick={() => toggleSkip(activeEntityIdx!, safeMeetingIdx)}
-                          disabled={!!currentMeeting.locked}
-                          title={currentMeeting.locked ? "Unlock the class before skipping" : undefined}
-                          className={cn(
-                            "flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium transition",
-                            currentMeeting.skipped ? "bg-rose-100 text-rose-800 border border-rose-300" : "bg-white text-muted-foreground border border-gray-200 hover:bg-gray-50",
-                            currentMeeting.locked && "opacity-40 cursor-not-allowed",
-                          )}
-                        >
-                          <SkipForward className="h-3.5 w-3.5" />
-                          {currentMeeting.skipped ? "Skipped" : "Not Skipped"}
                         </button>
                       </div>
                     )}
@@ -1351,19 +1266,6 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                       <><Unlock className="h-3.5 w-3.5 mr-1.5 text-amber-600" /> Unlock {unitNoun.toLowerCase()}</>
                     ) : (
                       <><Lock className="h-3.5 w-3.5 mr-1.5 text-amber-600" /> Lock {unitNoun.toLowerCase()}</>
-                    );
-                  })()}
-                </Button>
-              )}
-              {activeEntity?.meetings.some((m) => m.id && !m.locked) && (
-                <Button variant="ghost" size="sm" onClick={toggleSkipAll} className="h-9 px-3">
-                  {(() => {
-                    const savedUnlocked = activeEntity.meetings.filter((m) => m.id && !m.locked);
-                    const allSkipped = savedUnlocked.length > 0 && savedUnlocked.every((m) => m.skipped);
-                    return allSkipped ? (
-                      <><SkipForward className="h-3.5 w-3.5 mr-1.5 text-rose-500" /> Unskip {unitNoun.toLowerCase()}</>
-                    ) : (
-                      <><SkipForward className="h-3.5 w-3.5 mr-1.5 text-rose-500" /> Skip {unitNoun.toLowerCase()}</>
                     );
                   })()}
                 </Button>

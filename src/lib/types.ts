@@ -126,6 +126,8 @@ export interface CourseSectionTeacher {
   slot_teacher_ids?: string[][] | null;
   /** Other section IDs taught combined in the same class. Only set on the "primary" section's assignment. */
   combined_section_ids?: string[] | null;
+  /** Skipped: left without room, day and time; routine generation passes it over. */
+  skipped?: boolean;
 }
 
 /** A virtual sub-section of a sessional course for lab scheduling.
@@ -140,6 +142,8 @@ export interface CourseLabSection {
   /** The actual section(s) this lab section's classes count toward */
   section_ids: string[];
   teacher_ids: string[];
+  /** Skipped: left without room, day and time; routine generation passes it over. */
+  skipped?: boolean;
 }
 
 export interface Year {
@@ -503,6 +507,8 @@ export interface GenerationRun {
   failed: number;
   resolved: number;
   locked_kept: number;
+  /** Missing in runs saved before skipping existed. */
+  skipped?: number;
   problems: string[];
   logs: string[];
 }

@@ -129,7 +129,7 @@ export function GenerationLogPage() {
                   {fmtDuration(run)}
                 </span>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 <Stat label="Classes to place" value={run.total} />
                 <Stat label="Placed" value={run.placed} className="text-emerald-700" />
                 <Stat
@@ -139,6 +139,7 @@ export function GenerationLogPage() {
                 />
                 <Stat label="Fixed by conflict resolution" value={run.resolved} />
                 <Stat label="Locked classes kept" value={run.locked_kept} />
+                <Stat label="Skipped classes left out" value={run.skipped ?? 0} />
               </div>
             </div>
 
