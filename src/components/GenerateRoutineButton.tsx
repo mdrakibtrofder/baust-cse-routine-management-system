@@ -3,7 +3,7 @@ import { Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useRoutineSemester } from "@/hooks/use-routine-semester";
 
-/** Opens Generate Routine; disabled unless the semester on screen is the active one. */
+/** Opens Generate Routine; disabled with the reason on hover when it is not allowed. */
 export function GenerateRoutineButton() {
   const { blocked } = useRoutineSemester();
   if (blocked) {

@@ -106,7 +106,7 @@ export function RoutineGeneratorPage() {
     <div className="flex flex-col h-screen bg-background">
       <PageHeader 
         title="Automated Routine Generation" 
-        subtitle={viewed ? `Semester: ${viewed.name}${blocked ? "" : " (active)"}` : "Full generation process monitor"}
+        subtitle={viewed ? `Semester: ${viewed.name}${viewed.is_active ? " (active)" : ""}` : "Full generation process monitor"}
         rightSlot={
           <>
             <CleanRoutineButton disabled={isRunning || isPaused} />
@@ -127,10 +127,7 @@ export function RoutineGeneratorPage() {
       <div className="flex-1 p-4 sm:p-6 overflow-hidden flex flex-col gap-6 max-w-5xl mx-auto w-full">
         {blocked && (
           <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            A routine can only be generated for the active semester. {blocked}{" "}
-            <Link to="/semester-settings" className="font-semibold underline">
-              Open Semester Settings
-            </Link>
+            {blocked}
           </div>
         )}
         {/* Progress Card */}

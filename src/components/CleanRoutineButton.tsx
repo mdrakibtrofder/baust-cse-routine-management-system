@@ -23,6 +23,8 @@ export function CleanRoutineButton({ disabled }: { disabled?: boolean }) {
   const { blocked } = useRoutineSemester();
   return (
     <>
+      {/* A disabled button takes no pointer events, so the reason sits on a wrapper. */}
+      <span title={blocked ?? undefined} className={blocked ? "inline-flex cursor-not-allowed" : "inline-flex"}>
       <Button
         variant="outline"
         size="sm"
@@ -33,6 +35,7 @@ export function CleanRoutineButton({ disabled }: { disabled?: boolean }) {
       >
         <Eraser className="h-4 w-4 mr-1.5" /> Clean Routine
       </Button>
+      </span>
       {open && <CleanRoutineDialog onClose={() => setOpen(false)} />}
     </>
   );

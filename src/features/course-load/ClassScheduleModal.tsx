@@ -189,6 +189,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
   const [activeEntityIdx, setActiveEntityIdx] = useState<number | null>(null);
   const [activeMeetingIdx, setActiveMeetingIdx] = useState(0);
   const [showRoomTable, setShowRoomTable] = useState(true);
+  const roomTableRef = useRef<HTMLDivElement>(null);
   const [showOtherRooms, setShowOtherRooms] = useState(false);
   const [confirmSave, setConfirmSave] = useState<{ msg: string; hasConflicts: boolean } | null>(null);
   const [teacherDetailsId, setTeacherDetailsId] = useState<string | null>(null);
@@ -485,6 +486,14 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
     updateEntity(activeEntityIdx, { meetings: Array.from({ length: meetingCount }, () => emptyMeeting(course)) });
     setActiveMeetingIdx(0);
     toast.success(`All ${unitNoun.toLowerCase()}s cleared`);
+  };
+
+  /** Choosing a room opens the availability table and goes to that room's row. */
+  const pickRoom = (roomId: string) => {
+    setCurrentMeeting({ room_id: roomId });
+    setShowRoomTable(true);
+    // After the dropdown has closed and given focus back.
+    setTimeout(() => roomTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 100);
   };
 
   const toggleLock = async (entityIdx: number, meetingIdx: number) => {
@@ -886,7 +895,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                   </div>
 
                   {/* Right: form */}
-                  <div className="space-y-4">
+                  <div className="min-w-0 space-y-4">
                     {activeEntity.meetings.length > 1 && (
                       <div className="px-2 py-3 rounded-md" style={{ background: "var(--gradient-soft)" }}>
                         <Stepper steps={meetingStepperItems} current={safeMeetingIdx} onSelect={setActiveMeetingIdx} />
@@ -1091,7 +1100,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                         <span className="text-xs text-muted-foreground">{availableRooms.length} available</span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <Select value={currentMeeting.room_id ?? ""} onValueChange={(v) => setCurrentMeeting({ room_id: v })}>
+                        <Select value={currentMeeting.room_id ?? ""} onValueChange={pickRoom}>
                           <SelectTrigger className="w-[320px]">
                             <SelectValue placeholder="Pick a room" />
                           </SelectTrigger>
@@ -1148,14 +1157,14 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                       </div>
                     )}
 
-                    {/* Embedded room & teacher availability table */}
-                    <div className="rounded-lg border overflow-hidden">
+                    {/* Embedded room vs time availability table */}
+                    <div ref={roomTableRef} className="rounded-lg border overflow-hidden">
                       <button
                         onClick={() => setShowRoomTable((v) => !v)}
                         className="w-full flex items-center justify-between px-3 py-2 text-xs font-semibold bg-muted/40 hover:bg-muted transition"
                       >
                         <span className="flex items-center gap-2">
-                          <TableIcon className="h-3.5 w-3.5" /> Room & Teacher Availability
+                          <TableIcon className="h-3.5 w-3.5" /> Room vs Time Availability
                         </span>
                         {showRoomTable ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                       </button>

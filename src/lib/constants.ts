@@ -31,6 +31,11 @@ export const CT_UNLOCK_PASSWORD = "BAUST_FAMILY";
  *  Routine Insights. One theory period counts as one hour, a sessional as three. */
 export const MAX_CLASS_HOURS_PER_DAY = 6;
 
+/** While true, Generate Routine and Clean Routine are turned off for the active
+ *  semester, so its routine cannot be replaced or removed. Keep in sync with the
+ *  copy in the backend's routine-generator.service.ts. */
+export const ACTIVE_ROUTINE_PROTECTED: boolean = true;
+
 /** Sentence the user has to type before the routine is cleaned. Keep in sync with
  *  the copy in the backend's routine-generator.service.ts. */
 export const CLEAN_ROUTINE_CONFIRMATION = "I confirm that I want to clean routine";
