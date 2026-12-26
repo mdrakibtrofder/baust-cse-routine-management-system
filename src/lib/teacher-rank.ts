@@ -4,6 +4,7 @@ export type TeacherRank =
   | "associate"
   | "assistant"
   | "lecturer"
+  | "teaching_assistant"
   | "senior_engineer"
   | "assistant_engineer"
   | "engineer"
@@ -20,6 +21,8 @@ export function teacherRank(designation: string): TeacherRank {
     return "engineer";
   }
 
+  // Before Assistant Professor, which also contains "assistant".
+  if (d.includes("teaching assistant") || d.trim() === "ta") return "teaching_assistant";
   if (d.includes("associate")) return "associate";
   if (d.includes("assistant")) return "assistant";
   if (d.includes("lecturer")) return "lecturer";
@@ -28,7 +31,7 @@ export function teacherRank(designation: string): TeacherRank {
 }
 
 export interface RankInfo {
-  short: string;       // P / AsP / AP / L / SE / ASE / SSE
+  short: string;       // P / AsP / AP / L / TA / SE / ASE / SSE
   label: string;
   /** Tailwind classes for the badge (gradient-ish solid colors) */
   className: string;
@@ -54,6 +57,11 @@ export const RANK_INFO: Record<TeacherRank, RankInfo> = {
     short: "L",
     label: "Lecturer",
     className: "bg-gradient-to-br from-emerald-500 to-teal-600 text-white border-teal-700/30",
+  },
+  teaching_assistant: {
+    short: "TA",
+    label: "Teaching Assistant",
+    className: "bg-gradient-to-br from-violet-500 to-indigo-600 text-white border-indigo-700/30",
   },
   senior_engineer: {
     short: "SSE",

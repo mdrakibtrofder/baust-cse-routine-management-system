@@ -65,7 +65,7 @@ export function currentConflicts(data: AppData, slot: ClassSlot): Conflict[] {
 
 /** What would be wrong with `slot` at `at`. `blockedBy` is a class its students
  *  already attend then — including combined and lab classes; `conflicts` are the
- *  teacher, room and lab-group problems. Mirrors `judgePlacement` in the backend's
+ *  teacher, room, same-day and lab-group problems. Mirrors `judgePlacement` in the backend's
  *  class-slots.service.ts. */
 export function judgePlacement(
   data: AppData,
@@ -98,7 +98,7 @@ export function judgePlacement(
     teacherIds: slotTeacherIds(data, slot),
     candidate: at,
     ignoreSlotIds,
-  }).filter((c) => c.type !== "section_double" && c.type !== "self_duplicate");
+  }).filter((c) => c.type !== "section_double");
   // Lab groups of one course split the section and may meet together; labs of
   // different courses clash only if the same students attend both.
   const labClash = busy.find((s) => bothLabs(s) && s.course_id !== slot.course_id);

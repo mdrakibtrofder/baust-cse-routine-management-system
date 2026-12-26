@@ -9,7 +9,8 @@ import type { Course, Section, Department } from "@/lib/types";
 import { COURSE_TYPE_INFO } from "@/lib/types";
 import { TeacherPicker } from "./TeacherPicker";
 import { ClassScheduleModal } from "./ClassScheduleModal";
-import { checkConflicts } from "@/lib/conflicts";
+import { currentConflicts } from "@/lib/placement";
+import { ConflictTags } from "@/components/ConflictTag";
 import { RoutineDialog } from "@/components/RoutineDialog";
 import { TeacherRoutineLink } from "@/components/RoutineLink";
 import { CourseDetailsDialog } from "@/components/CourseDetailsDialog";
@@ -462,12 +463,13 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
                     {gSlots.map((slot) => {
                       const room = data.rooms.find((r) => r.id === slot.room_id);
                       return (
-                        <div key={slot.id} className="flex items-center gap-1.5 font-mono text-[10px]">
+                        <div key={slot.id} className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
                           {slot.locked && <Lock className="h-2.5 w-2.5 text-amber-600" />}
                           <span className="font-semibold">{slot.day}</span>
                           <span>{fmtRange12(slot.start, slot.end)}</span>
                           {room ? <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5">{room.name}</Badge> :
                             <span className="text-destructive">no room</span>}
+                          <ConflictTags conflicts={currentConflicts(data, slot)} />
                         </div>
                       );
                     })}
@@ -513,13 +515,8 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
   };
 
   // gather conflicts on existing slots
-  const allConflicts = slots.flatMap(slot =>
-    checkConflicts({
-      data, course, section, teacherIds,
-      candidate: { day: slot.day, start: slot.start, end: slot.end, room_id: slot.room_id, week: slot.week },
-      ignoreSlotId: slot.id,
-    })
-  );
+  const conflictsBySlot = new Map(slots.map(slot => [slot.id, currentConflicts(data, slot)]));
+  const allConflicts = [...conflictsBySlot.values()].flat();
 
   const teachersOk = teacherIds.length > 0;
   const slotsOk = slots.length === info.classCount;
@@ -643,13 +640,14 @@ function SectionCell({ course, section, sections, onAssign, onManageLabSections,
               {slots.map(slot => {
                 const room = data.rooms.find(r => r.id === slot.room_id);
                 return (
-                  <div key={slot.id} className="flex items-center gap-1.5 font-mono">
+                  <div key={slot.id} className="flex flex-wrap items-center gap-1.5 font-mono">
                     {slot.locked && <Lock className="h-3 w-3 text-amber-600" />}
                     <span className="font-semibold">{slot.day}</span>
                     <span>{fmtRange12(slot.start, slot.end)}</span>
                     {room ? <Badge variant="outline" className="text-[9px] px-1 py-0 h-3.5">{room.name}</Badge> :
                       <span className="text-destructive">no room</span>}
                     {slot.week !== "EVERY" && <span className="text-[9px] text-muted-foreground">#{slot.week}</span>}
+                    <ConflictTags conflicts={conflictsBySlot.get(slot.id) ?? []} />
                   </div>
                 );
               })}

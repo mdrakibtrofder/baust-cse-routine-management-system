@@ -48,6 +48,7 @@ import {
 import { toast } from "sonner";
 import { cn, compareDayAndTime, sortDays, fmtRange12, fmtDayTitle, tagColorClasses, roomSupportsKind } from "@/lib/utils";
 import { RankPill, TeacherChip } from "@/components/TeacherBadge";
+import { ConflictTag, ConflictTags } from "@/components/ConflictTag";
 import { TeacherDetailsDialog } from "@/components/TeacherDetailsDialog";
 import { RoutineDialog } from "@/components/RoutineDialog";
 import { CourseDetailsDialog } from "@/components/CourseDetailsDialog";
@@ -875,9 +876,7 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                                 <span className="text-amber-600 font-medium italic">Room, Day and Time Slot are not selected</span>
                               )}
                               {(st?.conflicts.length ?? 0) > 0 && (
-                                <Badge variant="destructive" className="px-1.5 py-0 h-4 text-[8px] font-black mt-1.5 block w-fit">
-                                  {st.conflicts.length} ISSUES
-                                </Badge>
+                                <ConflictTags conflicts={st.conflicts} className="mt-1.5" />
                               )}
                             </div>
                           </button>
@@ -1203,7 +1202,11 @@ export function ClassScheduleModal({ mode, open, onOpenChange, course, section, 
                           <AlertTriangle className="h-4 w-4" /> {conflicts.length} conflict{conflicts.length > 1 ? "s" : ""} detected
                         </div>
                         <ul className="text-xs text-destructive space-y-1">
-                          {conflicts.map((c, i) => <li key={i}>• {c.message}</li>)}
+                          {conflicts.map((c, i) => (
+                            <li key={i} className="flex flex-wrap items-center gap-1.5">
+                              <ConflictTag type={c.type} /> {c.message}
+                            </li>
+                          ))}
                         </ul>
                         {globalSuggestions.length > 0 ? (
                           <div className="pt-3 border-t border-rose-200/50">

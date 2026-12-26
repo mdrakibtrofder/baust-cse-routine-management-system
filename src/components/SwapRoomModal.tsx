@@ -4,6 +4,7 @@ import { cn, fmtRange12, fmtDayTitle } from "@/lib/utils";
 import { timesOverlap, checkConflicts, type Conflict } from "@/lib/conflicts";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { conflictTypeLabel } from "@/components/ConflictTag";
 import {
   BookOpen, FlaskConical, MapPin, ArrowLeftRight, AlertTriangle,
   Repeat2, CheckCircle2, X, Eye, EyeOff, ShieldAlert, Clock,
@@ -179,21 +180,6 @@ export function ConflictIcon({ type }: { type: Conflict["type"] }) {
   if (type === "room_unavailable") return <Clock className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />;
   if (type === "section_double") return <GraduationCap className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />;
   return <AlertTriangle className="h-4 w-4 text-rose-500 shrink-0 mt-0.5" />;
-}
-
-export function conflictTypeLabel(type: Conflict["type"]) {
-  const labels: Record<Conflict["type"], string> = {
-    room_double: "Room Double-Booking",
-    room_capacity: "Room Capacity Exceeded",
-    room_type: "Wrong Room Type",
-    teacher_double: "Teacher Double-Booking",
-    section_double: "Section Double-Booking",
-    teacher_credit: "Teacher Credit Overload",
-    self_duplicate: "Self-Duplicate",
-    teacher_unavailable: "Teacher Unavailable",
-    room_unavailable: "Room Unavailable",
-  };
-  return labels[type] ?? type;
 }
 
 export function conflictSeverity(type: Conflict["type"]): "error" | "warning" {
@@ -678,6 +664,9 @@ export function SwapRoomModal({ slot, onClose }: { slot: ClassSlot; onClose: () 
   const handleSelectCandidate = (target: ClassSlot) => {
     setSelectedTarget(target);
 
+    // Only the rooms change, so a second class on the same day is not the swap's doing.
+    const causedByRoom = (c: Conflict) => c.type !== "self_duplicate";
+
     // --- Conflict check for slot A with target's room ---
     const courseA = data.courses.find((c) => c.id === slot.course_id);
     const sectionA = data.sections.find((s) => s.id === slot.section_id);
@@ -699,7 +688,7 @@ export function SwapRoomModal({ slot, onClose }: { slot: ClassSlot; onClose: () 
             week: slot.week,
           },
           ignoreSlotIds: [slot.id, target.id],
-        })
+        }).filter(causedByRoom)
       : [];
 
     // --- Conflict check for target slot B with source's room ---
@@ -723,7 +712,7 @@ export function SwapRoomModal({ slot, onClose }: { slot: ClassSlot; onClose: () 
             week: target.week,
           },
           ignoreSlotIds: [target.id, slot.id],
-        })
+        }).filter(causedByRoom)
       : [];
 
     setConflictsA(cA);

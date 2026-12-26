@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
+import { ConflictTag, ConflictTags } from "@/components/ConflictTag";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, Lightbulb, MapPin } from "lucide-react";
@@ -142,7 +143,7 @@ export function ConflictedClassesPage() {
       />
       <div className="p-4 sm:p-6 space-y-6">
         {conflictedSlots.length > 0 && (
-          <div className="flex items-center justify-between bg-red-50 border border-red-200 rounded-lg p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-red-50 border border-red-200 rounded-lg p-3">
             <div className="flex items-center gap-2 text-red-800">
               <AlertTriangle className="h-4 w-4" />
               <span className="font-medium">
@@ -150,6 +151,7 @@ export function ConflictedClassesPage() {
                 {conflictedSlots.length} class slot{conflictedSlots.length !== 1 ? "s" : ""}
               </span>
             </div>
+            <ConflictTags conflicts={conflictedSlots.flatMap((s) => s.conflicts)} showCounts className="justify-end" />
           </div>
         )}
         {grouped.length === 0 ? (
@@ -253,8 +255,8 @@ function CourseRow({ entry }: { entry: any }) {
                 </div>
                 <div className="pl-5 space-y-0.5">
                   {slot.conflicts.map((c: Conflict, i: number) => (
-                    <div key={i} className="flex items-start gap-1.5 text-[11px] text-red-700">
-                      <ConflictTypeBadge type={c.type} />
+                    <div key={i} className="flex flex-wrap items-center gap-1.5 text-[11px] text-red-700">
+                      <ConflictTag type={c.type} />
                       <span>{c.message}</span>
                     </div>
                   ))}
@@ -268,28 +270,5 @@ function CourseRow({ entry }: { entry: any }) {
         )}
       </td>
     </tr>
-  );
-}
-
-function ConflictTypeBadge({ type }: { type: Conflict["type"] }) {
-  const labels: Record<Conflict["type"], string> = {
-    room_double: "Room",
-    room_capacity: "Capacity",
-    room_type: "Room Type",
-    teacher_double: "Teacher",
-    section_double: "Section",
-    teacher_credit: "Credit",
-    self_duplicate: "Duplicate",
-    teacher_unavailable: "Unavailable",
-    room_unavailable: "Room N/A",
-  };
-
-  return (
-    <Badge
-      variant="outline"
-      className="text-[9px] px-1 py-0 h-3.5 shrink-0 border-red-300 text-red-700 bg-red-50"
-    >
-      {labels[type] ?? type}
-    </Badge>
   );
 }

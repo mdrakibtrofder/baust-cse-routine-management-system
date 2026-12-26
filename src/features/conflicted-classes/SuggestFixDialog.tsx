@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { AlertTriangle, CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConflictTag } from "@/components/ConflictTag";
 import { ClassCard } from "@/components/SwapRoomModal";
 import { Button } from "@/components/ui/button";
 import {
@@ -91,9 +92,10 @@ export function SuggestFixDialog({
             {conflicts.map((c, i) => (
               <div
                 key={i}
-                className="flex gap-1.5 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-xs text-rose-800"
+                className="space-y-1 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-xs text-rose-800"
               >
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" /> {c.message}
+                <ConflictTag type={c.type} />
+                <div>{c.message}</div>
               </div>
             ))}
           </div>

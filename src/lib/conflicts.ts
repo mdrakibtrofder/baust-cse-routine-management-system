@@ -88,6 +88,7 @@ export interface Conflict {
     | "teacher_double"
     | "section_double"
     | "teacher_credit"
+    /** Two classes of one course for the same section on the same day. */
     | "self_duplicate"
     | "teacher_unavailable"
     | "room_unavailable";
@@ -119,6 +120,7 @@ export interface ConflictCheckInput {
   candidate: { day: string; start: string; end: string; room_id: string | null; week: WeekPattern };
   ignoreSlotId?: string;
   ignoreSlotIds?: string[];
+  /** The course's other classes as currently edited, replacing the saved ones. */
   siblingDrafts?: { day: string; start: string; end: string; week: WeekPattern }[];
 }
 
@@ -270,23 +272,21 @@ export function checkConflicts(input: ConflictCheckInput): Conflict[] {
     }
   }
 
-  // Same entity, overlapping times: two meetings of the SAME course for the same
-  // section (or the same lab section) that land on top of each other. These are
-  // skipped by every other rule as "the entity's own slots", which is why a course
-  // scheduled twice in one period used to slip through undetected.
-  for (const slot of slots) {
-    if (shouldIgnore(slot.id)) continue;
-    if (!isOwnEntitySlot(slot)) continue;
-    if (slot.day !== candidate.day) continue;
-    if (!timesOverlap(slot.start, slot.end, candidate.start, candidate.end)) continue;
-    if (!weeksOverlap(slot.week, candidate.week)) continue;
+  // A course meets a section (or a lab section) at most once a day, whether or not
+  // the two classes overlap. While a schedule is being edited, `siblingDrafts` are
+  // the course's other classes; the saved ones are what the edit replaces.
+  const ownClasses =
+    input.siblingDrafts ?? slots.filter((slot) => !shouldIgnore(slot.id) && isOwnEntitySlot(slot));
+  for (const other of ownClasses) {
+    if (!other.day || !other.start || other.day !== candidate.day) continue;
+    if (!weeksOverlap(other.week, candidate.week)) continue;
     const where =
       scope.kind === "section"
         ? `Section ${scope.section.name}`
         : (data.course_lab_sections.find((g) => g.id === scope.labSectionId)?.label ?? "this lab section");
     conflicts.push({
       type: "self_duplicate",
-      message: `${course.code} is already scheduled for ${where} on ${slot.day} ${fmtRange12(slot.start, slot.end)} — two classes of the same course overlap.`,
+      message: `${course.code} has another class for ${where} on the same day, ${other.day} ${fmtRange12(other.start, other.end)}.`,
     });
   }
 
@@ -307,24 +307,6 @@ export function checkConflicts(input: ConflictCheckInput): Conflict[] {
       type: "section_double",
       message: `Section ${sectionLabel} already has ${courseLabel} on ${slot.day} ${fmtRange12(slot.start, slot.end)}.`,
     });
-  }
-
-  if (input.siblingDrafts) {
-    for (const sd of input.siblingDrafts) {
-      if (!sd.day || !sd.start) continue;
-      if (sd === (candidate as any)) continue;
-      if (sd.day !== candidate.day) continue;
-
-      // Multiple classes of the same course must be on different days
-      // Unless they are on different weeks (ODD/EVEN)
-      if (weeksOverlap(sd.week, candidate.week)) {
-        conflicts.push({
-          type: "self_duplicate",
-          message: `Another class for ${course.code} is already scheduled on ${candidate.day}.`,
-        });
-        break;
-      }
-    }
   }
 
   return conflicts;

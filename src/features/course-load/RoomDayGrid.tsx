@@ -174,11 +174,12 @@ export function RoomDayGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, periods, teacherIds, day, week, currentSlotId, course.id, ignoreEntity.section_id, ignoreEntity.lab_section_id, otherOpenEntityDrafts]);
 
-  function siblingDuplicate(p: { start: string; end: string }) {
-    return siblingDrafts.some(
-      (sd) => sd.day === day && timesOverlap(sd.start, sd.end, p.start, p.end) && weeksOverlap(sd.week, week),
-    );
-  }
+  // The course already meets on this day, so every time of the day is a conflict.
+  const sameDayClass = siblingDrafts.find((sd) => sd.day === day && !!sd.start && weeksOverlap(sd.week, week));
+  const dup = !!sameDayClass;
+  const sameDayMessage = sameDayClass
+    ? `${course.code} has another class for this section on the same day, ${day} ${fmtRange12(sameDayClass.start, sameDayClass.end)}.`
+    : "";
 
   function findBooking(roomId: string, p: { start: string; end: string }) {
     // First check other entities open in this same modal session.
@@ -257,7 +258,6 @@ export function RoomDayGrid({
             <th className="sticky left-0 top-0 z-30 text-left px-2 py-1.5 font-bold border-b border-r w-[100px] min-w-[100px] max-w-[100px] bg-muted shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]">Room</th>
             {periods.map((p) => {
               const status = teacherStatusByPeriod.get(p.id);
-              const dup = siblingDuplicate(p);
               const issueCount = (status?.busy ? 1 : 0) + (status?.unavailable ? 1 : 0) + (dup ? 1 : 0);
               return (
                 <th
@@ -280,7 +280,7 @@ export function RoomDayGrid({
                     </div>
                   )}
                   {dup && (
-                    <div className="text-[10px] font-bold text-destructive uppercase tracking-tighter">Duplicate</div>
+                    <div className="text-[10px] font-bold text-destructive uppercase tracking-tighter">Same day</div>
                   )}
                 </th>
               );
@@ -300,7 +300,6 @@ export function RoomDayGrid({
                 const teacherUnavail = status?.unavailable;
                 const booking = findBooking(r.id, p);
                 const oppositeBooking = getOppositeWeekBooking(r.id, p);
-                const dup = siblingDuplicate(p);
                 const roomUnavail = roomUnavailableAt(data, r.id, { day, start: p.start, end: p.end });
                 const isCurrent =
                   currentRoomId === r.id && currentStart === p.start && currentEnd === p.end;
@@ -335,7 +334,7 @@ export function RoomDayGrid({
                   issues.push(`Room ${r.name} is unavailable at this time${roomUnavail.reason ? ` (${roomUnavail.reason})` : ""}.`);
                 }
                 if (dup) {
-                  issues.push(`Another meeting for this entity is already on ${day} ${fmtRange12(p.start, p.end)}.`);
+                  issues.push(sameDayMessage);
                 }
 
                 const conflictCount =
@@ -380,10 +379,10 @@ export function RoomDayGrid({
                         <div className="font-bold leading-tight text-[9px] opacity-90">Room {r.name} is Unavailable</div>
                       )}
                       {dup && !booking && !teacherBusy && !teacherUnavail && !roomUnavail && (
-                        <div className="font-bold leading-tight text-[9px] opacity-90">Another meeting for this entity is already on {day} {fmtRange12(p.start, p.end)}</div>
+                        <div className="font-bold leading-tight text-[9px] opacity-90">{sameDayMessage}</div>
                       )}
                       {dup && (booking || teacherBusy || teacherUnavail || roomUnavail) && (
-                        <div className="font-black text-[8px] uppercase tracking-tighter opacity-70">+ Duplicate</div>
+                        <div className="font-black text-[8px] uppercase tracking-tighter opacity-70">+ Same day</div>
                       )}
                     </div>
                   );

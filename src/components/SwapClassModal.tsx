@@ -6,8 +6,9 @@ import { filterScopeSlots } from "@/lib/routine-scope";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
-  ClassCard, ConflictIcon, conflictSeverity, conflictTypeLabel, DAY_FULL,
+  ClassCard, ConflictIcon, conflictSeverity, DAY_FULL,
 } from "@/components/SwapRoomModal";
+import { conflictTypeLabel } from "@/components/ConflictTag";
 import {
   ArrowLeftRight, AlertTriangle, CheckCircle2, X, Search, Repeat2, ShieldAlert, Lock, CalendarDays,
 } from "lucide-react";
