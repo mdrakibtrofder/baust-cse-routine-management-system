@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { cn, fmtRange12 } from "@/lib/utils";
-import { checkConflicts, type Conflict } from "@/lib/conflicts";
+import type { Conflict } from "@/lib/conflicts";
+import { canSwapClasses, swapConflicts } from "@/lib/class-swap";
 import { filterScopeSlots } from "@/lib/routine-scope";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -75,22 +76,13 @@ export function SwapClassModal({
   /** Everything on this section's routine that could trade places with `slot`. */
   const candidates = useMemo(() => {
     return filterScopeSlots(data, { kind: "section", section_id: sectionId })
-      .filter((s) => s.id !== slot.id)
-      // Lab-group meetings are shared with other sections — moving one would move
-      // it for everybody, so they are not swappable from a section routine.
-      .filter((s) => !s.lab_section_id)
-      .filter((s) => {
-        const c = data.courses.find((x) => x.id === s.course_id);
-        if (!c) return false;
-        return COURSE_TYPE_INFO[c.course_type].roomKind === sourceKind;
-      })
-      .filter((s) => !(s.day === slot.day && s.start === slot.start && s.end === slot.end))
+      .filter((s) => canSwapClasses(data, slot, s))
       .sort((a, b) => {
         const days = Object.keys(DAY_FULL);
         const d = days.indexOf(a.day) - days.indexOf(b.day);
         return d !== 0 ? d : a.start.localeCompare(b.start);
       });
-  }, [data, sectionId, slot, sourceKind]);
+  }, [data, sectionId, slot]);
 
   const searched = useMemo(() => {
     const s = q.trim().toLowerCase();
@@ -120,43 +112,15 @@ export function SwapClassModal({
   const evaluate = (a: ClassSlot, b: ClassSlot): Issue[] => {
     const found: Issue[] = [];
 
-    const forSide = (moving: ClassSlot, destination: ClassSlot, side: "A" | "B") => {
-      const course = data.courses.find((c) => c.id === moving.course_id);
-      const sec = data.sections.find((s) => s.id === moving.section_id);
-      if (!course || !sec) return;
-      const cst = data.course_section_teachers.find(
-        (x) =>
-          x.semester_id === data.active_semester_id &&
-          x.course_id === moving.course_id &&
-          x.section_id === moving.section_id,
-      );
-      const conflicts = checkConflicts({
-        data,
-        course,
-        section: sec,
-        teacherIds: cst?.teacher_ids ?? [],
-        candidate: {
-          day: destination.day,
-          start: destination.start,
-          end: destination.end,
-          room_id: moving.room_id,
-          week: moving.week,
-        },
-        ignoreSlotIds: [a.id, b.id],
+    for (const { conflict: c, side } of swapConflicts(data, a, b)) {
+      found.push({
+        severity: conflictSeverity(c.type),
+        label: conflictTypeLabel(c.type),
+        message: c.message,
+        side,
+        type: c.type,
       });
-      for (const c of conflicts) {
-        found.push({
-          severity: conflictSeverity(c.type),
-          label: conflictTypeLabel(c.type),
-          message: c.message,
-          side,
-          type: c.type,
-        });
-      }
-    };
-
-    forSide(a, b, "A");
-    forSide(b, a, "B");
+    }
 
     // Week pattern (ODD/EVEN alternation of 0.75-credit sessionals)
     if (a.week !== b.week) {

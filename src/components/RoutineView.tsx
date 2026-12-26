@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
 import { cn, compareTimeValues, fmtTime12, fmtRange12, sortDays, fmtDayTitle } from "@/lib/utils";
-import { BookOpen, MapPin, Coffee, FlaskConical, FileSpreadsheet, FileText, FileType, FileJson, Image as ImageIcon, Eye, Users, Ban, Archive, Repeat2, ArrowLeftRight, Move, Link2 } from "lucide-react";
+import { BookOpen, MapPin, Coffee, FlaskConical, FileSpreadsheet, FileText, FileType, FileJson, Image as ImageIcon, Eye, Users, Ban, Archive, Repeat2, ArrowLeftRight, Move, Link2, AlertTriangle, List, MousePointerClick } from "lucide-react";
 import { COURSE_TYPE_INFO, type ClassSlot, type Section } from "@/lib/types";
-import { timesOverlap } from "@/lib/conflicts";
+import { timesOverlap, type Conflict } from "@/lib/conflicts";
 import { Button } from "@/components/ui/button";
 import {
   exportRoutineExcel, exportRoutineExcelPro, exportRoutinePdf, exportRoutineDocx,
@@ -21,6 +21,9 @@ import { couplePartners, isCoupleable } from "@/lib/couples";
 import { candidateSectionsForCourse } from "@/lib/course-sections";
 import { filterScopeSlots } from "@/lib/routine-scope";
 import { dropKey, findDropTargets, isMovable, type DropTarget } from "@/lib/class-move";
+import { canSwapClasses, swapBlockedReason, swapConflicts } from "@/lib/class-swap";
+import { currentConflicts } from "@/lib/placement";
+import { ConflictTag, ConflictTags } from "@/components/ConflictTag";
 import { useConfirm } from "@/components/ConfirmDialog";
 import { TeacherRoutineLink, RoomRoutineLink, SectionRoutineLink } from "@/components/RoutineLink";
 
@@ -73,6 +76,11 @@ export function RoutineView({
    *  of THIS section's routine trade day/time (with their course, teacher and room). */
   const [classSwapMode, setClassSwapMode] = useState(false);
   const [classSwapTarget, setClassSwapTarget] = useState<ClassSlot | null>(null);
+  /** How the second class is chosen: from a list in a dialog, or by clicking it. */
+  const [classSwapStyle, setClassSwapStyle] = useState<"list" | "click">("list");
+  const [firstPickId, setFirstPickId] = useState<string | null>(null);
+  const [swapping, setSwapping] = useState(false);
+  const [showConflicts, setShowConflicts] = useState(false);
   /** Couple mode: 0.75 credit labs offer a partner for their other week. */
   const [coupleMode, setCoupleMode] = useState(false);
   const [coupleTarget, setCoupleTarget] = useState<ClassSlot | null>(null);
@@ -217,6 +225,155 @@ export function RoutineView({
     }
   };
 
+  /** Conflicts of every class on this routine, worked out only while they are shown. */
+  const conflictsBySlot = useMemo(() => {
+    const map = new Map<string, Conflict[]>();
+    if (!showConflicts) return map;
+    for (const s of slots) {
+      const found = currentConflicts(data, s);
+      if (found.length > 0) map.set(s.id, found);
+    }
+    return map;
+  }, [showConflicts, slots, data]);
+
+  const clickSwap = classSwapMode && classSwapStyle === "click";
+  const firstPick = clickSwap ? (slots.find((s) => s.id === firstPickId) ?? null) : null;
+
+  const tableRef = useRef<HTMLTableElement>(null);
+  /** The swap about to be drawn: where each card was, and the time it is moving to. */
+  const pendingSwap = useRef<{ id: string; x: number; y: number; to: string }[] | null>(null);
+  const timeKey = (s: ClassSlot) => `${s.day}|${s.start}|${s.end}`;
+
+  /** Position of a class card inside the table, so scrolling does not matter. */
+  const cardAt = (id: string) => {
+    const table = tableRef.current;
+    const el = table?.querySelector<HTMLElement>(`[data-slot-id="${id}"]`);
+    if (!table || !el) return null;
+    const box = el.getBoundingClientRect();
+    const origin = table.getBoundingClientRect();
+    return { el, x: box.left - origin.left, y: box.top - origin.top };
+  };
+
+  // Once the swapped classes are in their new cells, slide each card there from its old one.
+  useLayoutEffect(() => {
+    const moves = pendingSwap.current;
+    if (!moves) return;
+    const arrived = moves.every((m) => {
+      const s = slots.find((x) => x.id === m.id);
+      return s && timeKey(s) === m.to;
+    });
+    if (!arrived) return;
+    pendingSwap.current = null;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const m of moves) {
+      const now = cardAt(m.id);
+      if (!now) continue;
+      const dx = m.x - now.x;
+      const dy = m.y - now.y;
+      const glow = "0 0 0 3px oklch(0.65 0.14 190), 0 12px 28px -6px rgba(0,0,0,0.35)";
+      now.el.animate(
+        [
+          { transform: `translate(${dx}px, ${dy}px)`, boxShadow: glow, zIndex: 30 },
+          { transform: `translate(${dx / 2}px, ${dy / 2}px) scale(1.06)`, boxShadow: glow, zIndex: 30, offset: 0.4 },
+          { transform: "none", boxShadow: glow, zIndex: 30, offset: 0.8 },
+          { transform: "none", zIndex: 30 },
+        ],
+        { duration: 1100, easing: "ease-in-out" },
+      );
+    }
+  }, [slots]);
+
+  const codeOf = (s: ClassSlot) => data.courses.find((c) => c.id === s.course_id)?.code ?? "Class";
+
+  /** Saves a swap and lets the cards slide to their new cells. */
+  const runSwap = async (a: ClassSlot, b: ClassSlot, force: boolean) => {
+    pendingSwap.current = ([[a, b], [b, a]] as const).flatMap(([from, to]) => {
+      const card = cardAt(from.id);
+      return card ? [{ id: from.id, x: card.x, y: card.y, to: timeKey(to) }] : [];
+    });
+    try {
+      await data.swapClassSlots(a.id, b.id, force);
+    } catch (e) {
+      pendingSwap.current = null;
+      throw e;
+    }
+  };
+
+  const undoSwap = async (a: ClassSlot, b: ClassSlot) => {
+    const current = useStore.getState().class_slots;
+    const nowA = current.find((s) => s.id === a.id);
+    const nowB = current.find((s) => s.id === b.id);
+    if (!nowA || !nowB || timeKey(nowA) !== timeKey(b) || timeKey(nowB) !== timeKey(a)) {
+      toast.error("These classes have changed since the swap, so it cannot be undone.");
+      return;
+    }
+    try {
+      await runSwap(nowA, nowB, true);
+      toast.success("Swap undone");
+    } catch (e: any) {
+      toast.error(`The swap was not undone: ${e.message}`);
+    }
+  };
+
+  /** Second click of click-to-swap: swaps at once, and asks first only if it causes a problem. */
+  const swapPicked = async (a: ClassSlot, b: ClassSlot) => {
+    const found = swapConflicts(data, a, b);
+    const caused = found.filter((f) => f.caused);
+    const notes = [a, b].filter((s) => s.locked).map((s) => `${codeOf(s)} is locked. The swap moves it anyway.`);
+    if (a.week !== b.week) notes.push("One class runs in different weeks from the other. Each keeps its own weeks.");
+
+    setSwapping(true);
+    try {
+      if (caused.length > 0 || notes.length > 0) {
+        const ok = await confirm({
+          title: `Swap ${codeOf(a)} and ${codeOf(b)}?`,
+          description: (
+            <span className="block space-y-2">
+              {caused.map(({ conflict, side }, i) => (
+                <span key={i} className="block space-y-1 rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-amber-900">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    {codeOf(side === "A" ? a : b)} <ConflictTag type={conflict.type} />
+                  </span>
+                  <span className="block">{conflict.message}</span>
+                </span>
+              ))}
+              {notes.map((n) => (
+                <span key={n} className="block rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-amber-900">
+                  {n}
+                </span>
+              ))}
+            </span>
+          ),
+          confirmLabel: "Swap anyway",
+        });
+        if (!ok) return;
+      }
+      // Problems the classes already had, such as a small room, must not stop the swap.
+      await runSwap(a, b, found.length > 0);
+      toast.success(`${codeOf(a)} and ${codeOf(b)} swapped`, {
+        duration: 8000,
+        action: { label: "Undo", onClick: () => void undoSwap(a, b) },
+      });
+    } catch (e: any) {
+      toast.error(`The classes were not swapped: ${e.message}`);
+    } finally {
+      setFirstPickId(null);
+      setSwapping(false);
+    }
+  };
+
+  /** What clicking a card does in click-to-swap mode. */
+  const pickStateOf = (s: ClassSlot): PickState => {
+    const blocked = swapBlockedReason(s);
+    if (blocked) return { state: "off", reason: blocked };
+    if (!firstPick) return { state: "choice", onPick: () => setFirstPickId(s.id) };
+    if (s.id === firstPick.id) return { state: "first", onPick: () => setFirstPickId(null) };
+    if (!canSwapClasses(data, firstPick, s)) {
+      return { state: "off", reason: "A theory class swaps only with a theory class, and a sessional only with a sessional, at another time." };
+    }
+    return { state: "choice", onPick: () => void swapPicked(firstPick, s) };
+  };
+
   // When > 6 columns, table scrolls horizontally — no font reduction
   const isExtended = theoryPeriods.length > 6;
   // Default 6-col view gets wider cells; extended view keeps standard width and scrolls
@@ -246,6 +403,21 @@ export function RoutineView({
               {showUnavailability ? "Hide" : "Show"} Unavailability
             </Button>
           )}
+          <Button
+            size="sm"
+            variant="outline"
+            aria-pressed={showConflicts}
+            className={cn(
+              "h-7 text-xs font-semibold",
+              showConflicts
+                ? "bg-red-600 border-red-600 text-white hover:bg-red-700 hover:text-white"
+                : "border-red-300 text-red-700 hover:bg-red-50",
+            )}
+            onClick={() => setShowConflicts((v) => !v)}
+          >
+            <AlertTriangle className="h-3.5 w-3.5 mr-1" />
+            {showConflicts ? "Hide" : "Show"} Conflicts
+          </Button>
           {/* Swap Room button — shown for teacher, room and section views */}
           {scope.kind !== "all" && (
             <Button
@@ -284,6 +456,7 @@ export function RoutineView({
               onClick={() => {
                 setClassSwapMode((v) => !v);
                 setClassSwapTarget(null);
+                setFirstPickId(null);
                 setSwapMode(false);
                 setSwapTarget(null);
                 setCoupleMode(false);
@@ -350,6 +523,56 @@ export function RoutineView({
         </div>
       </div>
 
+      {showConflicts && (
+        <div className="flex flex-wrap items-center gap-2 text-xs" role="status">
+          <span className={cn("font-semibold", conflictsBySlot.size > 0 ? "text-red-700" : "text-emerald-700")}>
+            {conflictsBySlot.size > 0
+              ? `${conflictsBySlot.size} of ${slots.length} classes here have a conflict`
+              : "No class here has a conflict"}
+          </span>
+          <ConflictTags conflicts={[...conflictsBySlot.values()].flat()} showCounts />
+        </div>
+      )}
+
+      {classSwapMode && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="inline-flex overflow-hidden rounded-md border border-teal-300" role="group" aria-label="How to swap">
+            {(
+              [
+                ["list", List, "Choose from list"],
+                ["click", MousePointerClick, "Click two classes"],
+              ] as const
+            ).map(([style, Icon, label]) => (
+              <button
+                key={style}
+                type="button"
+                aria-pressed={classSwapStyle === style}
+                disabled={swapping}
+                onClick={() => {
+                  setClassSwapStyle(style);
+                  setFirstPickId(null);
+                }}
+                className={cn(
+                  "inline-flex items-center gap-1 px-2.5 py-1 font-semibold",
+                  classSwapStyle === style ? "bg-teal-700 text-white" : "bg-background text-teal-700 hover:bg-teal-50",
+                )}
+              >
+                <Icon className="h-3.5 w-3.5" /> {label}
+              </button>
+            ))}
+          </div>
+          <span role="status">
+            {!clickSwap
+              ? "Use the swap button on a class, then choose the other class from a list."
+              : swapping
+                ? "Swapping…"
+                : firstPick
+                  ? `${codeOf(firstPick)} is selected. Click the class to swap it with, or click it again to cancel.`
+                  : "Click the first class, then the second. They swap right away."}
+          </span>
+        </div>
+      )}
+
       {coupleMode && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Link2 className="h-3.5 w-3.5 shrink-0" />
@@ -368,7 +591,7 @@ export function RoutineView({
 
       <div className="rounded-xl overflow-hidden border bg-card shadow-sm">
         <div className="overflow-auto">
-          <table className="w-full border-collapse text-xs [&_th]:border [&_td]:border [&_th]:border-border [&_td]:border-border">
+          <table ref={tableRef} className="w-full border-collapse text-xs [&_th]:border [&_td]:border [&_th]:border-border [&_td]:border-border">
             <thead>
               <tr style={{ background: "linear-gradient(135deg, oklch(0.65 0.16 155), oklch(0.52 0.15 180))", color: "var(--primary-foreground)" }}>
                 <th className="text-left px-3 py-3 font-semibold sticky left-0 z-10 border-r-2 border-primary-foreground/20 text-white" style={{ background: "var(--gradient-primary)" }}>
@@ -511,7 +734,10 @@ export function RoutineView({
                                 key={s.id}
                                 slot={s}
                                 large={!isExtended}
-                                swapMode={swapMode || classSwapMode}
+                                swapMode={swapMode || (classSwapMode && !clickSwap)}
+                                pick={clickSwap ? pickStateOf(s) : undefined}
+                                pickDisabled={swapping}
+                                conflicts={conflictsBySlot.get(s.id)}
                                 swapKind={classSwapMode ? "class" : "room"}
                                 dragging={dragSlot?.id === s.id}
                                 onDragStart={canDrag && isMovable(s) ? () => setDragSlot(s) : undefined}
@@ -526,7 +752,7 @@ export function RoutineView({
                                     : undefined
                                 }
                                 onSwap={
-                                  classSwapMode && !s.lab_section_id && s.section_id
+                                  classSwapMode && !clickSwap && !s.lab_section_id && s.section_id
                                     ? () => setClassSwapTarget(s)
                                     : swapMode && !s.lab_section_id && s.section_id
                                       ? () => setSwapTarget(s)
@@ -862,6 +1088,11 @@ function DropCell({
   );
 }
 
+/** How a card behaves while two classes are being clicked to swap. */
+type PickState =
+  | { state: "choice" | "first"; onPick: () => void }
+  | { state: "off"; reason: string };
+
 function RoutineCell({
   slot,
   large,
@@ -873,6 +1104,9 @@ function RoutineCell({
   onDragStart,
   onDragEnd,
   couple,
+  pick,
+  pickDisabled,
+  conflicts,
 }: {
   slot: ClassSlot;
   large?: boolean;
@@ -887,6 +1121,10 @@ function RoutineCell({
   onDragEnd?: () => void;
   /** In couple mode: whether this lab has a partner, needs one, or cannot have one. */
   couple?: "none" | "single" | "coupled";
+  pick?: PickState;
+  pickDisabled?: boolean;
+  /** Conflicts to show on the card. */
+  conflicts?: Conflict[];
 }) {
   const data = useStore();
   const course = data.courses.find((c) => c.id === slot.course_id);
@@ -968,6 +1206,8 @@ function RoutineCell({
 
   return (
     <div
+      data-slot-id={slot.id}
+      title={pick?.state === "off" ? pick.reason : undefined}
       onClick={onEdit}
       draggable={!!onDragStart}
       onDragStart={
@@ -984,15 +1224,30 @@ function RoutineCell({
         onDragStart && "active:cursor-grabbing",
         dragging && "opacity-40",
         couple === "none" && "opacity-40",
-        couple === "single" && "ring-2 ring-fuchsia-500",
-        couple === "coupled" && "ring-2 ring-emerald-500",
         "rounded-lg border bg-background transition-all border-border/60 h-full flex flex-col relative",
         "shadow-[0_2px_6px_-1px_rgba(0,0,0,0.1),0_1px_3px_-1px_rgba(0,0,0,0.06)]",
         "hover:shadow-[0_4px_14px_-2px_rgba(0,0,0,0.15)] hover:-translate-y-px z-[1] hover:z-[2]",
         onEdit && "cursor-pointer hover:border-primary/50",
         swapMode && "ring-1 ring-violet-300/60 hover:ring-violet-400",
+        conflicts && "border-red-400 bg-red-50 ring-1 ring-red-400",
+        pick?.state === "off" && "opacity-40",
+        pick?.state === "choice" && "ring-1 ring-teal-400 hover:ring-2 hover:ring-teal-600",
+        pick?.state === "first" && "ring-[3px] ring-teal-600",
+        couple === "single" && "ring-2 ring-fuchsia-500",
+        couple === "coupled" && "ring-2 ring-emerald-500",
         large ? "px-3 py-3 gap-2.5" : "px-2 py-2 gap-2",
       )}>
+      {/* Covers the whole card, so its links do not get in the way of picking it. */}
+      {pick && pick.state !== "off" && (
+        <button
+          type="button"
+          disabled={pickDisabled}
+          aria-pressed={pick.state === "first"}
+          aria-label={`${course.code}, ${fmtDayTitle(slot.day)} ${fmtRange12(slot.start, slot.end)}`}
+          onClick={pick.onPick}
+          className="absolute inset-0 z-10 cursor-pointer rounded-lg disabled:cursor-wait"
+        />
+      )}
       {/* Swap mode button — top-right overlay */}
       {swapMode && onSwap && (
         <button
@@ -1105,6 +1360,17 @@ function RoutineCell({
           </SectionRoutineLink>
         )}
       </div>
+
+      {conflicts && (
+        <div className="space-y-1">
+          <ConflictTags conflicts={conflicts} />
+          {conflicts.map((c, i) => (
+            <p key={i} className="text-[10px] leading-snug text-red-900">
+              {c.message}
+            </p>
+          ))}
+        </div>
+      )}
 
       {/* Time range — pinned to bottom */}
       <div className={cn(
