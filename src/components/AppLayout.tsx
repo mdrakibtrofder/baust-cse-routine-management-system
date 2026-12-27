@@ -24,6 +24,7 @@ import {
   ScrollText,
   ChartNoAxesColumn,
   SkipForward,
+  Layers,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ConfirmProvider } from "@/components/ConfirmDialog";
@@ -45,6 +46,14 @@ const nav = [
     ],
   },
   { to: "/routine", label: "Routine View", icon: CalendarDays },
+  {
+    label: "Combined Routine",
+    icon: Layers,
+    sub: [
+      { to: "/combined-routine/time-day", label: "Time & Day" },
+      { to: "/combined-routine/level-term", label: "Level-Term" },
+    ],
+  },
   {
     label: "CT Schedule",
     icon: CalendarDays,

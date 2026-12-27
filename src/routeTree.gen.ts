@@ -39,6 +39,8 @@ import { Route as CtScheduleSameDayRoomsRouteImport } from './routes/ct-schedule
 import { Route as CtScheduleRoomsRouteImport } from './routes/ct-schedule.rooms'
 import { Route as CtScheduleRescheduleRouteImport } from './routes/ct-schedule.reschedule'
 import { Route as CtScheduleConfigRouteImport } from './routes/ct-schedule.config'
+import { Route as CombinedRoutineTimeDayRouteImport } from './routes/combined-routine.time-day'
+import { Route as CombinedRoutineLevelTermRouteImport } from './routes/combined-routine.level-term'
 
 const TeachersRoute = TeachersRouteImport.update({
   id: '/teachers',
@@ -190,6 +192,17 @@ const CtScheduleConfigRoute = CtScheduleConfigRouteImport.update({
   path: '/ct-schedule/config',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CombinedRoutineTimeDayRoute = CombinedRoutineTimeDayRouteImport.update({
+  id: '/combined-routine/time-day',
+  path: '/combined-routine/time-day',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CombinedRoutineLevelTermRoute =
+  CombinedRoutineLevelTermRouteImport.update({
+    id: '/combined-routine/level-term',
+    path: '/combined-routine/level-term',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -212,6 +225,8 @@ export interface FileRoutesByFullPath {
   '/settings': typeof SettingsRoute
   '/skipped-classes': typeof SkippedClassesRoute
   '/teachers': typeof TeachersRoute
+  '/combined-routine/level-term': typeof CombinedRoutineLevelTermRoute
+  '/combined-routine/time-day': typeof CombinedRoutineTimeDayRoute
   '/ct-schedule/config': typeof CtScheduleConfigRoute
   '/ct-schedule/reschedule': typeof CtScheduleRescheduleRoute
   '/ct-schedule/rooms': typeof CtScheduleRoomsRoute
@@ -244,6 +259,8 @@ export interface FileRoutesByTo {
   '/settings': typeof SettingsRoute
   '/skipped-classes': typeof SkippedClassesRoute
   '/teachers': typeof TeachersRoute
+  '/combined-routine/level-term': typeof CombinedRoutineLevelTermRoute
+  '/combined-routine/time-day': typeof CombinedRoutineTimeDayRoute
   '/ct-schedule/config': typeof CtScheduleConfigRoute
   '/ct-schedule/reschedule': typeof CtScheduleRescheduleRoute
   '/ct-schedule/rooms': typeof CtScheduleRoomsRoute
@@ -277,6 +294,8 @@ export interface FileRoutesById {
   '/settings': typeof SettingsRoute
   '/skipped-classes': typeof SkippedClassesRoute
   '/teachers': typeof TeachersRoute
+  '/combined-routine/level-term': typeof CombinedRoutineLevelTermRoute
+  '/combined-routine/time-day': typeof CombinedRoutineTimeDayRoute
   '/ct-schedule/config': typeof CtScheduleConfigRoute
   '/ct-schedule/reschedule': typeof CtScheduleRescheduleRoute
   '/ct-schedule/rooms': typeof CtScheduleRoomsRoute
@@ -311,6 +330,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skipped-classes'
     | '/teachers'
+    | '/combined-routine/level-term'
+    | '/combined-routine/time-day'
     | '/ct-schedule/config'
     | '/ct-schedule/reschedule'
     | '/ct-schedule/rooms'
@@ -343,6 +364,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skipped-classes'
     | '/teachers'
+    | '/combined-routine/level-term'
+    | '/combined-routine/time-day'
     | '/ct-schedule/config'
     | '/ct-schedule/reschedule'
     | '/ct-schedule/rooms'
@@ -375,6 +398,8 @@ export interface FileRouteTypes {
     | '/settings'
     | '/skipped-classes'
     | '/teachers'
+    | '/combined-routine/level-term'
+    | '/combined-routine/time-day'
     | '/ct-schedule/config'
     | '/ct-schedule/reschedule'
     | '/ct-schedule/rooms'
@@ -408,6 +433,8 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SkippedClassesRoute: typeof SkippedClassesRoute
   TeachersRoute: typeof TeachersRoute
+  CombinedRoutineLevelTermRoute: typeof CombinedRoutineLevelTermRoute
+  CombinedRoutineTimeDayRoute: typeof CombinedRoutineTimeDayRoute
   CtScheduleConfigRoute: typeof CtScheduleConfigRoute
   CtScheduleRescheduleRoute: typeof CtScheduleRescheduleRoute
   CtScheduleRoomsRoute: typeof CtScheduleRoomsRoute
@@ -632,6 +659,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CtScheduleConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/combined-routine/time-day': {
+      id: '/combined-routine/time-day'
+      path: '/combined-routine/time-day'
+      fullPath: '/combined-routine/time-day'
+      preLoaderRoute: typeof CombinedRoutineTimeDayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/combined-routine/level-term': {
+      id: '/combined-routine/level-term'
+      path: '/combined-routine/level-term'
+      fullPath: '/combined-routine/level-term'
+      preLoaderRoute: typeof CombinedRoutineLevelTermRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -656,6 +697,8 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SkippedClassesRoute: SkippedClassesRoute,
   TeachersRoute: TeachersRoute,
+  CombinedRoutineLevelTermRoute: CombinedRoutineLevelTermRoute,
+  CombinedRoutineTimeDayRoute: CombinedRoutineTimeDayRoute,
   CtScheduleConfigRoute: CtScheduleConfigRoute,
   CtScheduleRescheduleRoute: CtScheduleRescheduleRoute,
   CtScheduleRoomsRoute: CtScheduleRoomsRoute,
