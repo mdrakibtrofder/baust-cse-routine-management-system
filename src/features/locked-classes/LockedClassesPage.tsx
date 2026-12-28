@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +10,30 @@ import { HOME_DEPT_SHORT_NAME } from "@/lib/constants";
 import { toast } from "sonner";
 
 const TERM_ORDER = ["I", "II"];
+
+/** Unlocks classes one by one; `busy` is true until the last one is saved. */
+function useUnlock() {
+  const upsertClassSlot = useStore((s) => s.upsertClassSlot);
+  const [busy, setBusy] = useState(false);
+
+  const unlock = async (slots: ClassSlot[]) => {
+    setBusy(true);
+    let done = 0;
+    try {
+      for (const slot of slots) {
+        // Only the changed field: the API rejects a class sent back with its loaded course and room.
+        await upsertClassSlot({ id: slot.id, locked: false });
+        done++;
+      }
+      toast.success(`${done} class${done === 1 ? "" : "es"} unlocked`);
+    } catch (e) {
+      toast.error(`Unlocked ${done} of ${slots.length} classes: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { unlock, busy };
+}
 
 export function LockedClassesPage() {
   const data = useStore();
@@ -115,12 +139,7 @@ export function LockedClassesPage() {
       }));
   }, [lockedSlots, data.courses, data.sections, data.course_lab_sections, data.departments, homeDept]);
 
-  const handleUnlockAll = async () => {
-    for (const slot of lockedSlots) {
-      await data.upsertClassSlot({ ...slot, locked: false });
-    }
-    toast.success("All locked slots unlocked!");
-  };
+  const { unlock, busy } = useUnlock();
 
   return (
     <div>
@@ -135,8 +154,8 @@ export function LockedClassesPage() {
               <Lock className="h-4 w-4" />
               <span className="font-medium">{lockedSlots.length} locked class slots total</span>
             </div>
-            <Button variant="outline" size="sm" className="bg-white" onClick={handleUnlockAll}>
-              Unlock All
+            <Button variant="outline" size="sm" className="bg-white" disabled={busy} onClick={() => unlock(lockedSlots)}>
+              {busy ? "Unlocking…" : "Unlock All"}
             </Button>
           </div>
         )}
@@ -195,12 +214,7 @@ function LevelTermBlock({ level, term, department, entries }: any) {
 
 function CourseRow({ entry }: { entry: any }) {
   const data = useStore();
-
-  const handleUnlockAllForEntry = async () => {
-    for (const slot of entry.slots) {
-      await data.upsertClassSlot({ ...slot, locked: false });
-    }
-  };
+  const { unlock, busy } = useUnlock();
 
   return (
     <tr className="border-b hover:bg-muted/30">
@@ -239,7 +253,7 @@ function CourseRow({ entry }: { entry: any }) {
               );
             })}
           </div>
-          <Button variant="outline" size="sm" className="h-6 text-[10px]" onClick={handleUnlockAllForEntry}>
+          <Button variant="outline" size="sm" className="h-6 text-[10px]" disabled={busy} onClick={() => unlock(entry.slots)}>
             Unlock All
           </Button>
         </div>
